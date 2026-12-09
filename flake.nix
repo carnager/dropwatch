@@ -12,7 +12,7 @@
         "aarch64-linux"
       ];
       forAllSystems = f: lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
-      version = "0.1.7";
+      version = "0.1.8";
       dropwatchFor =
         pkgs:
         pkgs.callPackage ./nix/package.nix {

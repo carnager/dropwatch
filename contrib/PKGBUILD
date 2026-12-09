@@ -1,7 +1,7 @@
 # Maintainer: Rasi <rasi@xssn.at>
 
 pkgname=dropwatch-music
-pkgver=0.1.7
+pkgver=0.1.8
 pkgrel=1
 pkgdesc='Shows which albums by the artists in your music library you are missing'
 arch=('x86_64' 'aarch64')
