@@ -65,6 +65,10 @@ func run() error {
 		runImport(os.Args[2:])
 		return nil
 	}
+	if len(os.Args) > 1 && os.Args[1] == "token" {
+		runToken(os.Args[2:])
+		return nil
+	}
 	addr := flag.String("addr", ":8080", "listen address")
 	dbPath := flag.String("db", defaultDB(), "path to SQLite database")
 	dumpDir := flag.String("dump-dir", "", "dump download directory (default: <db path>.dumps)")

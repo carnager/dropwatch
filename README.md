@@ -214,6 +214,10 @@ dropwatch creates a new database. They are ignored after that.
 
 `dropwatch import` imports a library from dump files on the command line.
 
+`dropwatch token` shows which tokens are set. `dropwatch token api` or
+`dropwatch token feed` replaces that token and prints the new one. Tokens are
+stored hashed, so an existing token can't be printed again.
+
 ## License
 
 GPL-3.0, see [LICENSE](LICENSE).
