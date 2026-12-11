@@ -160,8 +160,9 @@ func (d *Discogs) ClassifyMaster(ctx context.Context, masterID int64) (Classific
 // Discogs' own version-grouping, so each one maps to a logical album.
 func (d *Discogs) ReleaseGroups(ctx context.Context, artistID int64) ([]model.ReleaseGroup, error) {
 	const pageSize = 100
+	const maxPages = 10
 	var groups []model.ReleaseGroup
-	for page := 1; ; page++ {
+	for page := 1; page <= maxPages; page++ {
 		var res struct {
 			Pagination struct {
 				Pages int `json:"pages"`

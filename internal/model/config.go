@@ -32,7 +32,7 @@ type NtfyConfig struct {
 	Token    string   `json:"token,omitempty"` // access token, or:
 	User     string   `json:"user,omitempty"`
 	Password string   `json:"password,omitempty"`
-	Types    []string `json:"types"`   // Album, EP, Single
+	Types    []string `json:"types"`   // Album, EP, Single, Upcoming
 	LinkURL  string   `json:"linkUrl"` // where dropwatch is reachable, for tap-to-open
 	// Since is when pushing was switched on; earlier notifications are not
 	// pushed, so enabling ntfy doesn't send the whole backlog.
@@ -40,7 +40,7 @@ type NtfyConfig struct {
 }
 
 // NotificationTypes are the release types notifications can be filtered by.
-var NotificationTypes = []string{"Album", "EP", "Single"}
+var NotificationTypes = []string{"Album", "EP", "Single", "Upcoming"}
 
 func (n NtfyConfig) ServerURL() string {
 	if n.Server == "" {
@@ -49,7 +49,31 @@ func (n NtfyConfig) ServerURL() string {
 	return strings.TrimRight(n.Server, "/")
 }
 
-func (n NtfyConfig) Wants(primaryType string) bool { return slices.Contains(n.Types, primaryType) }
+// Wants reports whether a notification matches the configured Types.
+// Album/EP/Single select primary types; Upcoming enables kind="upcoming"
+// announcements (or matches any upcoming release when selected alone).
+func (n NtfyConfig) Wants(rn ReleaseNotification) bool {
+	hasPrimary := false
+	wantPrimary := false
+	wantUpcoming := false
+	for _, t := range n.Types {
+		if t == "Upcoming" {
+			wantUpcoming = true
+		} else {
+			hasPrimary = true
+			if t == rn.PrimaryType {
+				wantPrimary = true
+			}
+		}
+	}
+	if !hasPrimary {
+		return wantUpcoming && rn.Kind == "upcoming"
+	}
+	if !wantPrimary {
+		return false
+	}
+	return rn.Kind != "upcoming" || wantUpcoming
+}
 
 type MPDConfig struct {
 	Enabled  bool   `json:"enabled"`

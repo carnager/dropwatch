@@ -1,15 +1,17 @@
 package dump
 
 import (
-	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"runtime"
+	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"dropwatch/internal/model"
 	"dropwatch/internal/mpdclient"
@@ -34,7 +36,7 @@ type Alias struct {
 // reading; it reports tar failures.
 func Open(ctx context.Context, path string) (io.Reader, func() error, error) {
 	if strings.HasSuffix(path, ".tar.xz") || strings.HasSuffix(path, ".txz") {
-		cmd := exec.CommandContext(ctx, "tar", "-xJOf", path, "--wildcards", "mbdump/*")
+		cmd := exec.CommandContext(ctx, "tar", "-I", "xz -T0", "-xOf", path, "--wildcards", "mbdump/*")
 		cmd.Stderr = os.Stderr
 		stdout, err := cmd.StdoutPipe()
 		if err != nil {
@@ -57,22 +59,31 @@ func Open(ctx context.Context, path string) (io.Reader, func() error, error) {
 // user-supplied extract may not be pristine, and a missed record only costs a
 // match, never a wrong one.
 func FindCandidates(ctx context.Context, path string, names map[string]bool, progress func(records int)) ([]*Candidate, error) {
-	input, closeDump, err := Open(ctx, path)
-	if err != nil {
-		return nil, err
-	}
-	cands, err := findCandidates(ctx, input, names, progress)
-	closeErr := closeDump()
-	if err != nil {
-		return nil, err
-	}
-	if closeErr != nil {
-		return nil, fmt.Errorf("reading dump: %w", closeErr)
-	}
-	return cands, nil
+	cands, _, err := FindCandidatesWithMBIDs(ctx, path, names, nil, progress)
+	return cands, err
 }
 
-func findCandidates(ctx context.Context, input io.Reader, names map[string]bool, progress func(int)) ([]*Candidate, error) {
+// FindCandidatesWithMBIDs is like FindCandidates and additionally resolves
+// release-group MBIDs (rgMBIDs maps release-group MBID -> normalized library
+// artist key) directly to their first credited artist, avoiding online
+// CreditedArtist lookups when library files carry release-group ID tags.
+func FindCandidatesWithMBIDs(ctx context.Context, path string, names map[string]bool, rgMBIDs map[string]string, progress func(records int)) ([]*Candidate, map[string]model.Artist, error) {
+	input, closeDump, err := Open(ctx, path)
+	if err != nil {
+		return nil, nil, err
+	}
+	cands, byMBID, err := findCandidates(ctx, input, names, rgMBIDs, progress)
+	closeErr := closeDump()
+	if err != nil {
+		return nil, nil, err
+	}
+	if closeErr != nil {
+		return nil, nil, fmt.Errorf("reading dump: %w", closeErr)
+	}
+	return cands, byMBID, nil
+}
+
+func findCandidates(ctx context.Context, input io.Reader, names map[string]bool, rgMBIDs map[string]string, progress func(int)) ([]*Candidate, map[string]model.Artist, error) {
 	type rgLine struct {
 		ID               string   `json:"id"`
 		Title            string   `json:"title"`
@@ -89,76 +100,158 @@ func findCandidates(ctx context.Context, input io.Reader, names map[string]bool,
 			} `json:"artist"`
 		} `json:"artist-credit"`
 	}
+	type candHit struct {
+		seq        int
+		idx        int
+		artist     model.Artist
+		libKey     string
+		group      model.ReleaseGroup
+		mbidLibKey string
+	}
+
+	workers := runtime.GOMAXPROCS(0)
+	if workers < 1 {
+		workers = 1
+	}
+	batches := make(chan lineBatch, workers*2)
+
+	var (
+		mu       sync.Mutex
+		hits     []candHit
+		valid    atomic.Int64
+		progMu   sync.Mutex
+		nextProg int64 = 250000
+	)
+
+	var wg sync.WaitGroup
+	for range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			var local []candHit
+			makeGroup := func(artistID string, rg rgLine) model.ReleaseGroup {
+				pt := rg.PrimaryType
+				if pt == "" {
+					pt = "Other"
+				}
+				return model.ReleaseGroup{
+					ID: rg.ID, ArtistID: artistID, Title: rg.Title,
+					NormTitle: model.NormalizeTitle(rg.Title), PrimaryType: pt,
+					SecondaryTypes: rg.SecondaryTypes, FirstReleaseDate: rg.FirstReleaseDate,
+					MBID: rg.ID, Sources: []string{"musicbrainz"},
+				}
+			}
+			for b := range batches {
+				batchValid := int64(0)
+				for i, line := range b.lines {
+					var rg rgLine
+					if json.Unmarshal(line, &rg) != nil || len(rg.ArtistCredit) == 0 {
+						continue
+					}
+					batchValid++
+					for _, credit := range rg.ArtistCredit {
+						if credit.Artist.ID == model.VariousArtistsMBID || credit.Artist.ID == model.UnknownArtistMBID {
+							continue
+						}
+						if key := model.NormalizeArtistName(credit.Artist.Name); names[key] {
+							local = append(local, candHit{
+								seq: b.seq, idx: i,
+								artist: model.Artist{ID: credit.Artist.ID, Name: credit.Artist.Name, SortName: credit.Artist.SortName},
+								libKey: key, group: makeGroup(credit.Artist.ID, rg),
+							})
+						} else if key := model.NormalizeArtistName(credit.Name); credit.Name != "" && names[key] {
+							local = append(local, candHit{
+								seq: b.seq, idx: i,
+								artist: model.Artist{ID: credit.Artist.ID, Name: credit.Artist.Name, SortName: credit.Artist.SortName},
+								libKey: key, group: makeGroup(credit.Artist.ID, rg),
+							})
+						}
+					}
+					if len(rg.ArtistCredit) > 1 {
+						var full strings.Builder
+						for _, credit := range rg.ArtistCredit {
+							full.WriteString(credit.Name)
+							full.WriteString(credit.JoinPhrase)
+						}
+						first := rg.ArtistCredit[0].Artist
+						if key := model.NormalizeArtistName(full.String()); names[key] && first.ID != model.VariousArtistsMBID && first.ID != model.UnknownArtistMBID {
+							local = append(local, candHit{
+								seq: b.seq, idx: i,
+								artist: model.Artist{ID: first.ID, Name: full.String(), SortName: full.String()},
+								libKey: key, group: makeGroup(first.ID, rg),
+							})
+						}
+					}
+					if len(rgMBIDs) > 0 {
+						if libKey, ok := rgMBIDs[rg.ID]; ok {
+							first := rg.ArtistCredit[0].Artist
+							if first.ID != "" && first.ID != model.VariousArtistsMBID && first.ID != model.UnknownArtistMBID {
+								local = append(local, candHit{
+									seq: b.seq, idx: i,
+									artist:     model.Artist{ID: first.ID, Name: first.Name, SortName: first.SortName},
+									mbidLibKey: libKey,
+								})
+							}
+						}
+					}
+				}
+				if batchValid > 0 {
+					n := valid.Add(batchValid)
+					if progress != nil {
+						progMu.Lock()
+						for n >= nextProg {
+							progress(int(nextProg))
+							nextProg += 250000
+						}
+						progMu.Unlock()
+					}
+				}
+			}
+			if len(local) > 0 {
+				mu.Lock()
+				hits = append(hits, local...)
+				mu.Unlock()
+			}
+		}()
+	}
+
+	_, readErr := readBatches(ctx, input, batches)
+	close(batches)
+	wg.Wait()
+
+	if readErr != nil {
+		return nil, nil, readErr
+	}
+	if valid.Load() == 0 {
+		return nil, nil, fmt.Errorf("release-group dump is empty")
+	}
+
+	slices.SortFunc(hits, func(a, b candHit) int {
+		if a.seq != b.seq {
+			return a.seq - b.seq
+		}
+		return a.idx - b.idx
+	})
+
 	byID := map[string]*Candidate{}
 	var order []*Candidate
-	record := func(artistID, artistName, sortName, libKey string, rg rgLine) {
-		c, ok := byID[artistID+"\x00"+libKey]
+	byMBID := map[string]model.Artist{}
+	for _, h := range hits {
+		if h.mbidLibKey != "" {
+			if _, exists := byMBID[h.mbidLibKey]; !exists {
+				byMBID[h.mbidLibKey] = h.artist
+			}
+			continue
+		}
+		c, ok := byID[h.artist.ID+"\x00"+h.libKey]
 		if !ok {
-			c = &Candidate{Artist: model.Artist{ID: artistID, Name: artistName, SortName: sortName}, LibKey: libKey}
-			byID[artistID+"\x00"+libKey] = c
+			c = &Candidate{Artist: h.artist, LibKey: h.libKey}
+			byID[h.artist.ID+"\x00"+h.libKey] = c
 			order = append(order, c)
 		}
-		pt := rg.PrimaryType
-		if pt == "" {
-			pt = "Other"
-		}
-		c.Groups = append(c.Groups, model.ReleaseGroup{
-			ID: rg.ID, ArtistID: artistID, Title: rg.Title,
-			NormTitle: model.NormalizeTitle(rg.Title), PrimaryType: pt,
-			SecondaryTypes: rg.SecondaryTypes, FirstReleaseDate: rg.FirstReleaseDate,
-			MBID: rg.ID, Sources: []string{"musicbrainz"},
-		})
+		c.Groups = append(c.Groups, h.group)
 	}
-	reader := bufio.NewReaderSize(input, 1<<20)
-	count := 0
-	for {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		line, readErr := reader.ReadBytes('\n')
-		if readErr != nil && readErr != io.EOF {
-			return nil, readErr
-		}
-		var rg rgLine
-		if len(bytes.TrimSpace(line)) > 0 && json.Unmarshal(line, &rg) == nil && len(rg.ArtistCredit) > 0 {
-			count++
-			if progress != nil && count%250000 == 0 {
-				progress(count)
-			}
-			for _, credit := range rg.ArtistCredit {
-				if credit.Artist.ID == model.VariousArtistsMBID || credit.Artist.ID == model.UnknownArtistMBID {
-					continue
-				}
-				if key := model.NormalizeArtistName(credit.Artist.Name); names[key] {
-					record(credit.Artist.ID, credit.Artist.Name, credit.Artist.SortName, key, rg)
-				} else if key := model.NormalizeArtistName(credit.Name); credit.Name != "" && names[key] {
-					// Credited form differs from the artist's name ("Star Anna
-					// and the Laughing Dogs" crediting "Star Anna").
-					record(credit.Artist.ID, credit.Artist.Name, credit.Artist.SortName, key, rg)
-				}
-			}
-			// Joint credits ("Simon & Garfunkel" as two artists): match the full
-			// credited phrase too, attributed to the first credited artist.
-			if len(rg.ArtistCredit) > 1 {
-				var full strings.Builder
-				for _, credit := range rg.ArtistCredit {
-					full.WriteString(credit.Name)
-					full.WriteString(credit.JoinPhrase)
-				}
-				first := rg.ArtistCredit[0].Artist
-				if key := model.NormalizeArtistName(full.String()); names[key] && first.ID != model.VariousArtistsMBID && first.ID != model.UnknownArtistMBID {
-					record(first.ID, full.String(), full.String(), key, rg)
-				}
-			}
-		}
-		if readErr == io.EOF {
-			break
-		}
-	}
-	if count == 0 {
-		return nil, fmt.Errorf("release-group dump is empty")
-	}
-	return order, nil
+	return order, byMBID, nil
 }
 
 // MatchGroups finds the candidate's release groups matching one library

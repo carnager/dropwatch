@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -52,7 +53,47 @@ type syncResult struct {
 	Missing   []model.ReleaseGroup `json:"missing"`
 }
 
-// handleSync takes the user's library ({artist, albums[]} pairs), marks every
+const errArtistNotFound = "no MusicBrainz artist by that name"
+
+// albumFingerprint summarizes an artist's library albums so negative caches
+// invalidate automatically when an album is added, removed, or retagged.
+func albumFingerprint(albums []syncAlbum) string {
+	parts := make([]string, len(albums))
+	for i, a := range albums {
+		parts[i] = model.NormalizeTitle(a.Title) + "\x00" + a.MBID
+	}
+	slices.Sort(parts)
+	return strings.Join(parts, "\n")
+}
+
+type unresolvedCache struct {
+	Dump  string            `json:"dump"`
+	Names map[string]string `json:"names"` // normalized artist name -> albumFingerprint
+}
+
+func (s *Server) dumpStamp() string {
+	if s.watcher == nil {
+		return ""
+	}
+	path := s.watcher.DumpPath()
+	if path == "" {
+		return ""
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return ""
+	}
+	return info.ModTime().UTC().Format(time.RFC3339Nano)
+}
+
+func (s *Server) loadUnresolvedCache(stamp string) unresolvedCache {
+	var cache unresolvedCache
+	if err := s.store.LoadDumpSetting("sync_unresolved", &cache); err != nil || cache.Dump != stamp || cache.Names == nil {
+		cache.Dump = stamp
+		cache.Names = map[string]string{}
+	}
+	return cache
+}
 // matched release group as owned, and reports what's missing per artist.
 // Artists not seen before are fetched from the sources first, so a first sync
 // of a large library is slow (rate limits) — subsequent syncs hit the cache.
@@ -75,7 +116,7 @@ func (s *Server) handleSync(w http.ResponseWriter, r *http.Request) {
 
 	results := make([]syncResult, 0, len(req.Artists))
 	for _, in := range req.Artists {
-		results = append(results, s.syncOne(r.Context(), in, req.SkipExisting))
+		results = append(results, s.syncOne(r.Context(), in, req.SkipExisting, false))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"results": results})
 }
@@ -84,8 +125,16 @@ func (s *Server) handleSync(w http.ResponseWriter, r *http.Request) {
 // what's missing. With skipExisting, artists already tracked in the database
 // cause no source requests at all — their albums are matched against the
 // stored discography only — which makes re-syncs of large libraries fast.
-func (s *Server) syncOne(ctx context.Context, in syncArtist, skipExisting bool) syncResult {
+// When localOnly is true (a local MusicBrainz dump is present during a
+// skipExisting sync), unknown artists are not queried against the live
+// MusicBrainz API.
+func (s *Server) syncOne(ctx context.Context, in syncArtist, skipExisting, localOnly bool) syncResult {
 	res := syncResult{Query: in.Name, Missing: []model.ReleaseGroup{}}
+
+	if key := model.NormalizeArtistName(in.Name); in.MBID == "" && (key == "" || key == "various artists" || key == "va") {
+		res.Skipped = true
+		return res
+	}
 
 	if skipExisting && !in.resolved {
 		var existing model.Artist
@@ -119,10 +168,20 @@ func (s *Server) syncOne(ctx context.Context, in syncArtist, skipExisting bool) 
 		mbid = s.leadArtist(in)
 	}
 	if mbid == "" {
+		mbid = s.artistByLocalReleaseMBIDs(in)
+	}
+	if mbid == "" && localOnly {
+		res.Error = "not in local dump"
+		return res
+	}
+	if mbid == "" {
 		// A tagged album names its artist exactly: one lookup, no guessing.
 		// Several are tried in case a tag is stale or points at a compilation.
 		tried := 0
 		for _, alb := range in.Albums {
+			if ctx.Err() != nil {
+				break
+			}
 			if alb.MBID == "" || tried == 3 {
 				continue
 			}
@@ -139,6 +198,10 @@ func (s *Server) syncOne(ctx context.Context, in syncArtist, skipExisting bool) 
 		}
 	}
 	if mbid == "" {
+		if ctx.Err() != nil {
+			res.Error = "artist lookup timed out: " + ctx.Err().Error()
+			return res
+		}
 		// Only a hit actually named like the library artist counts: the top
 		// fuzzy result for an artist MusicBrainz doesn't know is somebody else.
 		// A joint credit no artist goes by falls back to its first artist.
@@ -159,7 +222,7 @@ func (s *Server) syncOne(ctx context.Context, in syncArtist, skipExisting bool) 
 			}
 		}
 		if mbid == "" {
-			res.Error = "no MusicBrainz artist by that name"
+			res.Error = errArtistNotFound
 			return res
 		}
 	}
@@ -185,20 +248,48 @@ func (s *Server) syncOne(ctx context.Context, in syncArtist, skipExisting bool) 
 		return res
 	}
 	// Self-heal: cached data can predate features (release aliases) or be
-	// stale. If albums failed to match against the cache, refetch once and
-	// retry before reporting them unmatched.
-	if len(res.Unmatched) > 0 && !fetchedNow && !in.resolved {
-		log.Printf("sync: %s — %d unmatched against cache, refetching sources", in.Name, len(res.Unmatched))
-		if _, err := s.fetchAndStore(ctx, mbid); err != nil {
-			log.Printf("sync: refetch for %s failed: %v", in.Name, err)
-			return res
-		}
-		res.Owned, res.Unmatched, res.Missing = 0, nil, []model.ReleaseGroup{}
-		if err := s.matchAlbums(mbid, in.Albums, &res); err != nil {
-			res.Error = err.Error()
+	// stale. Only hit live sources when the artist has neither a dump baseline
+	// nor a recent check; otherwise permanently unmatched albums (bootlegs,
+	// typos) would hammer MusicBrainz/Discogs on every full sync.
+	if len(res.Unmatched) > 0 && !fetchedNow && !in.resolved && s.mb != nil {
+		hasBaseline, _ := s.store.HasDumpBaseline(mbid)
+		fresh := hasBaseline || (!lastChecked.IsZero() && time.Since(lastChecked) <= s.maxAge)
+		if !fresh {
+			log.Printf("sync: %s — %d unmatched against cache, refetching sources", in.Name, len(res.Unmatched))
+			if _, err := s.fetchAndStore(ctx, mbid); err != nil {
+				log.Printf("sync: refetch for %s failed: %v", in.Name, err)
+				return res
+			}
+			res.Owned, res.Unmatched, res.Missing = 0, nil, []model.ReleaseGroup{}
+			if err := s.matchAlbums(mbid, in.Albums, &res); err != nil {
+				res.Error = err.Error()
+			}
 		}
 	}
 	return res
+}
+
+// artistByLocalReleaseMBIDs resolves an artist from local release_aliases
+// (populated by the release dump) when its tagged albums all point to one
+// tracked artist. Multi-artist buckets like "Split" have albums belonging to
+// different artists and are left unmatched instead of being merged into one.
+func (s *Server) artistByLocalReleaseMBIDs(in syncArtist) string {
+	var matched string
+	for _, alb := range in.Albums {
+		if alb.MBID == "" {
+			continue
+		}
+		a, found, err := s.store.ArtistByReleaseMBID(alb.MBID)
+		if err != nil || !found {
+			continue
+		}
+		if matched == "" {
+			matched = a.ID
+		} else if matched != a.ID {
+			return "" // split / compilation bucket spanning multiple artists
+		}
+	}
+	return matched
 }
 
 // leadArtist resolves a joint credit ("Dear Reader & Deutsches Filmorchester
@@ -349,13 +440,63 @@ func (s *Server) runSyncArtists(job *mpdJob, artists []syncArtist, skipExisting 
 	// giving up on a long request.
 	ctx := context.Background()
 	log.Printf("sync: starting, %d artists", len(artists))
-	s.resolveFromDump(ctx, job, artists)
-	for _, in := range artists {
+
+	stamp := s.dumpStamp()
+	localOnly := skipExisting && stamp != ""
+	unresolved := s.loadUnresolvedCache(stamp)
+	unresolvedDirty := false
+
+	cachedMiss := make([]bool, len(artists))
+	if skipExisting {
+		for i, in := range artists {
+			if in.MBID != "" {
+				continue
+			}
+			key := model.NormalizeArtistName(in.Name)
+			if key == "" {
+				continue
+			}
+			if fp, ok := unresolved.Names[key]; ok && fp == albumFingerprint(in.Albums) {
+				if _, found, err := s.store.ArtistByName(in.Name); err == nil && !found {
+					cachedMiss[i] = true
+				}
+			}
+		}
+	}
+
+	s.resolveFromDump(ctx, job, artists, cachedMiss)
+
+	for i, in := range artists {
+		if cachedMiss[i] {
+			job.mu.Lock()
+			job.Processed++
+			job.Skipped++
+			job.mu.Unlock()
+			continue
+		}
+
 		job.mu.Lock()
 		job.Current = in.Name
 		job.mu.Unlock()
 
-		res := s.syncOne(ctx, in, skipExisting)
+		itemCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
+		res := s.syncOne(itemCtx, in, skipExisting, localOnly)
+		cancel()
+
+		if key := model.NormalizeArtistName(in.Name); key != "" {
+			if res.Artist == nil && (res.Error == errArtistNotFound || res.Error == "not in local dump") {
+				fp := albumFingerprint(in.Albums)
+				if unresolved.Names[key] != fp {
+					unresolved.Names[key] = fp
+					unresolvedDirty = true
+				}
+			} else if res.Artist != nil {
+				if _, ok := unresolved.Names[key]; ok {
+					delete(unresolved.Names, key)
+					unresolvedDirty = true
+				}
+			}
+		}
 
 		job.mu.Lock()
 		job.Processed++
@@ -381,6 +522,11 @@ func (s *Server) runSyncArtists(job *mpdJob, artists []syncArtist, skipExisting 
 			log.Printf("sync: %s — owned %d, missing %d", in.Name, res.Owned, len(res.Missing))
 		}
 	}
+	if unresolvedDirty {
+		if err := s.store.SaveDumpSetting("sync_unresolved", unresolved); err != nil {
+			log.Printf("sync: saving unresolved cache: %v", err)
+		}
+	}
 	job.mu.Lock()
 	job.Running = false
 	job.Current = ""
@@ -390,16 +536,21 @@ func (s *Server) runSyncArtists(job *mpdJob, artists []syncArtist, skipExisting 
 
 // resolveFromDump looks up every library artist the database doesn't know in
 // one scan of the locally kept dump, instead of a few rate-limited web-service
-// requests each. Confident matches (name plus at least one album) are saved
-// and get their MBID filled in; the rest fall through to the live search.
-func (s *Server) resolveFromDump(ctx context.Context, job *mpdJob, artists []syncArtist) {
+// requests each. Confident matches (name plus at least one album, or an album
+// tagged with its release-group MBID) are saved and get their MBID filled in;
+// the rest fall through to the live search.
+func (s *Server) resolveFromDump(ctx context.Context, job *mpdJob, artists []syncArtist, skip []bool) {
 	if s.watcher == nil {
 		return
 	}
 	path := s.watcher.DumpPath()
 	names := map[string]bool{}
 	albums := map[string][]mpdclient.Album{}
+	rgMBIDs := map[string]string{}
 	for i, in := range artists {
+		if i < len(skip) && skip[i] {
+			continue
+		}
 		key := model.NormalizeArtistName(in.Name)
 		if in.MBID != "" || key == "" || key == "various artists" || key == "va" {
 			continue
@@ -411,9 +562,18 @@ func (s *Server) resolveFromDump(ctx context.Context, job *mpdJob, artists []syn
 			artists[i].MBID, artists[i].resolved = id, true
 			continue
 		}
+		if id := s.artistByLocalReleaseMBIDs(in); id != "" {
+			artists[i].MBID, artists[i].resolved = id, true
+			continue
+		}
 		names[key] = true
 		for _, a := range in.Albums {
 			albums[key] = append(albums[key], mpdclient.Album{Title: a.Title, MBID: a.MBID})
+			if a.MBID != "" {
+				if _, exists := rgMBIDs[a.MBID]; !exists {
+					rgMBIDs[a.MBID] = key
+				}
+			}
 		}
 	}
 	if len(names) == 0 {
@@ -441,6 +601,11 @@ func (s *Server) resolveFromDump(ctx context.Context, job *mpdJob, artists []syn
 			delete(names, key)
 		}
 	}
+	for mbid, key := range rgMBIDs {
+		if !names[key] {
+			delete(rgMBIDs, mbid)
+		}
+	}
 	if len(names) == 0 {
 		return
 	}
@@ -449,7 +614,7 @@ func (s *Server) resolveFromDump(ctx context.Context, job *mpdJob, artists []syn
 	job.Current = status
 	job.mu.Unlock()
 	log.Printf("sync: %s", status)
-	cands, err := dump.FindCandidates(ctx, path, names, func(records int) {
+	cands, byMBID, err := dump.FindCandidatesWithMBIDs(ctx, path, names, rgMBIDs, func(records int) {
 		job.mu.Lock()
 		job.Current = fmt.Sprintf("%s %dk release groups scanned", status, records/1000)
 		job.mu.Unlock()
@@ -460,43 +625,101 @@ func (s *Server) resolveFromDump(ctx context.Context, job *mpdJob, artists []syn
 	}
 	best := dump.Best(cands, albums, nil)
 	for key := range names {
-		if best[key] == nil {
+		if best[key] == nil && byMBID[key].ID == "" {
 			misses.Names[key] = true
 		}
 	}
 	if err := s.store.SaveDumpSetting("unresolved", misses); err != nil {
 		log.Printf("sync: %v", err)
 	}
+	resolvedCount := 0
+	needDumpGroups := map[string]bool{}
+	var mbidPending []struct {
+		idx    int
+		artist model.Artist
+	}
 	for i := range artists {
 		in := &artists[i]
-		c := best[model.NormalizeArtistName(in.Name)]
-		if in.MBID != "" || c == nil {
+		if in.MBID != "" {
 			continue
 		}
-		// A joint credit ("Beth Gibbons & Rustin Man") can resolve to an artist
-		// already tracked; its stored discography is fuller than the dump's
-		// slice of it, so only the new name is recorded.
-		_, tracked, err := s.store.Artist(c.Artist.ID)
-		if err != nil {
-			log.Printf("sync: %s: %v", c.Artist.Name, err)
+		key := model.NormalizeArtistName(in.Name)
+		if c := best[key]; c != nil {
+			// A joint credit ("Beth Gibbons & Rustin Man") can resolve to an artist
+			// already tracked; its stored discography is fuller than the dump's
+			// slice of it, so only the new name is recorded.
+			_, tracked, err := s.store.Artist(c.Artist.ID)
+			if err != nil {
+				log.Printf("sync: %s: %v", c.Artist.Name, err)
+				continue
+			}
+			if !tracked {
+				if err := s.store.UpsertArtist(c.Artist); err != nil {
+					log.Printf("sync: saving %s: %v", c.Artist.Name, err)
+					continue
+				}
+				if err := s.store.SaveReleaseGroups(c.Artist.ID, c.Groups); err != nil {
+					log.Printf("sync: saving releases for %s: %v", c.Artist.Name, err)
+					continue
+				}
+			}
+			if err := s.store.AddArtistAlias(c.Artist.ID, in.Name); err != nil {
+				log.Printf("sync: saving aliases for %s: %v", c.Artist.Name, err)
+			}
+			in.MBID, in.resolved = c.Artist.ID, true
+			resolvedCount++
 			continue
 		}
-		if !tracked {
-			if err := s.store.UpsertArtist(c.Artist); err != nil {
-				log.Printf("sync: saving %s: %v", c.Artist.Name, err)
+		if a := byMBID[key]; a.ID != "" {
+			_, tracked, err := s.store.Artist(a.ID)
+			if err != nil {
+				log.Printf("sync: %s: %v", a.Name, err)
 				continue
 			}
-			if err := s.store.SaveReleaseGroups(c.Artist.ID, c.Groups); err != nil {
-				log.Printf("sync: saving releases for %s: %v", c.Artist.Name, err)
-				continue
+			if tracked {
+				if err := s.store.AddArtistAlias(a.ID, in.Name); err != nil {
+					log.Printf("sync: saving aliases for %s: %v", a.Name, err)
+				}
+				in.MBID, in.resolved = a.ID, true
+			} else {
+				needDumpGroups[a.ID] = true
+				mbidPending = append(mbidPending, struct {
+					idx    int
+					artist model.Artist
+				}{i, a})
 			}
+			resolvedCount++
 		}
-		if err := s.store.AddArtistAlias(c.Artist.ID, in.Name); err != nil {
-			log.Printf("sync: saving aliases for %s: %v", c.Artist.Name, err)
-		}
-		in.MBID, in.resolved = c.Artist.ID, true
 	}
-	log.Printf("sync: %d/%d new artists resolved from the dump", len(best), len(names))
+	if len(needDumpGroups) > 0 {
+		job.mu.Lock()
+		job.Current = fmt.Sprintf("loading %d artists from the local dump…", len(needDumpGroups))
+		job.mu.Unlock()
+		groupsByArtist, err := dump.ReadGroups(ctx, path, needDumpGroups, nil)
+		if err != nil {
+			log.Printf("sync: reading dump groups for %d MBID-resolved artists: %v", len(needDumpGroups), err)
+		}
+		for _, p := range mbidPending {
+			in := &artists[p.idx]
+			if groups := groupsByArtist[p.artist.ID]; len(groups) > 0 {
+				if err := s.store.UpsertArtist(p.artist); err != nil {
+					log.Printf("sync: saving %s: %v", p.artist.Name, err)
+					continue
+				}
+				if err := s.store.SaveReleaseGroups(p.artist.ID, groups); err != nil {
+					log.Printf("sync: saving releases for %s: %v", p.artist.Name, err)
+					continue
+				}
+				if err := s.store.AddArtistAlias(p.artist.ID, in.Name); err != nil {
+					log.Printf("sync: saving aliases for %s: %v", p.artist.Name, err)
+				}
+				in.MBID, in.resolved = p.artist.ID, true
+			} else {
+				in.MBID = p.artist.ID
+			}
+		}
+	}
+	log.Printf("sync: %d/%d new artists resolved from the dump", resolvedCount, len(names))
 }
 
 // handleSyncStatus reports the state of the current or last MPD sync job.

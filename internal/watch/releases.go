@@ -12,7 +12,10 @@ import (
 	"log"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"dropwatch/internal/model"
@@ -169,7 +172,7 @@ func (w *Watcher) checkReleases(ctx context.Context, previous string) (string, e
 	// marker, so whatever follows is drained into the hash afterwards.
 	hash := sha256.New()
 	body := io.TeeReader(resp.Body, io.MultiWriter(hash, &releaseProgress{w}))
-	cmd := exec.CommandContext(ctx, "tar", "-xJOf", "-", "--wildcards", "mbdump/*")
+	cmd := exec.CommandContext(ctx, "tar", "-I", "xz -T0", "-xOf", "-", "--wildcards", "mbdump/*")
 	cmd.Stdin = body
 	cmd.Stderr = os.Stderr
 	stdout, err := cmd.StdoutPipe()
@@ -216,51 +219,144 @@ func (p *releaseProgress) Write(data []byte) (int, error) {
 // A malformed record fails the run: with a checksummed download it means the
 // stream broke, and a partial result must not replace good data.
 func (w *Watcher) readReleaseTitles(ctx context.Context, input io.Reader, known map[string][]string) (map[string][]store.Alias, error) {
-	reader := bufio.NewReaderSize(input, 1<<20)
-	titles := map[string][]store.Alias{}
-	count := 0
+	wctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	type batch struct {
+		start int
+		lines [][]byte
+	}
+	workers := runtime.GOMAXPROCS(0)
+	if workers < 1 {
+		workers = 1
+	}
+	batches := make(chan batch, workers*2)
+
+	var (
+		mu       sync.Mutex
+		titles   = map[string][]store.Alias{}
+		firstErr error
+		parsed   atomic.Int64
+		nextProg int64 = 100000
+		progMu   sync.Mutex
+	)
+	setErr := func(err error) {
+		mu.Lock()
+		if firstErr == nil {
+			firstErr = err
+			cancel()
+		}
+		mu.Unlock()
+	}
+
+	var wg sync.WaitGroup
+	for range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			local := map[string][]store.Alias{}
+			for b := range batches {
+				for i, line := range b.lines {
+					var r struct {
+						ID           string `json:"id"`
+						Title        string `json:"title"`
+						ReleaseGroup struct {
+							ID string `json:"id"`
+						} `json:"release-group"`
+					}
+					if err := json.Unmarshal(line, &r); err != nil {
+						setErr(fmt.Errorf("release record %d: %w", b.start+i, err))
+						return
+					}
+					if _, ok := known[r.ReleaseGroup.ID]; ok && r.ID != "" {
+						norm, light := model.NormalizeTitle(r.Title), model.NormalizeTitleLight(r.Title)
+						local[r.ReleaseGroup.ID] = append(local[r.ReleaseGroup.ID], store.Alias{RGID: r.ReleaseGroup.ID, NormTitle: norm, ReleaseMBID: r.ID})
+						if light != norm {
+							local[r.ReleaseGroup.ID] = append(local[r.ReleaseGroup.ID], store.Alias{RGID: r.ReleaseGroup.ID, NormTitle: light, ReleaseMBID: r.ID})
+						}
+					}
+				}
+				n := parsed.Add(int64(len(b.lines)))
+				progMu.Lock()
+				for n >= nextProg {
+					w.mu.Lock()
+					w.relStatus.Phase, w.relStatus.Records = "scanning", int(nextProg)
+					w.mu.Unlock()
+					nextProg += 100000
+				}
+				progMu.Unlock()
+			}
+			if len(local) > 0 {
+				mu.Lock()
+				for rg, list := range local {
+					titles[rg] = append(titles[rg], list...)
+				}
+				mu.Unlock()
+			}
+		}()
+	}
+
+	reader := bufio.NewReaderSize(input, 4<<20)
+	var lines [][]byte
+	batchBytes := 0
+	total := 0
+	var readErr error
+	flush := func() bool {
+		if len(lines) == 0 {
+			return true
+		}
+		b := batch{start: total - len(lines) + 1, lines: lines}
+		lines = nil
+		batchBytes = 0
+		select {
+		case batches <- b:
+			return true
+		case <-wctx.Done():
+			return false
+		}
+	}
 	for {
-		if err := ctx.Err(); err != nil {
-			return nil, err
+		if err := wctx.Err(); err != nil {
+			readErr = err
+			break
 		}
-		line, readErr := reader.ReadBytes('\n')
-		if readErr != nil && readErr != io.EOF {
-			return nil, readErr
+		line, err := reader.ReadBytes('\n')
+		if err != nil && err != io.EOF {
+			readErr = err
+			break
 		}
-		if len(bytes.TrimSpace(line)) > 0 {
-			var r struct {
-				ID           string `json:"id"`
-				Title        string `json:"title"`
-				ReleaseGroup struct {
-					ID string `json:"id"`
-				} `json:"release-group"`
-			}
-			if err := json.Unmarshal(line, &r); err != nil {
-				return nil, fmt.Errorf("release record %d: %w", count+1, err)
-			}
-			count++
-			if count%100000 == 0 {
-				w.mu.Lock()
-				w.relStatus.Phase, w.relStatus.Records = "scanning", count
-				w.mu.Unlock()
-			}
-			if _, ok := known[r.ReleaseGroup.ID]; ok && r.ID != "" {
-				norm, light := model.NormalizeTitle(r.Title), model.NormalizeTitleLight(r.Title)
-				titles[r.ReleaseGroup.ID] = append(titles[r.ReleaseGroup.ID], store.Alias{RGID: r.ReleaseGroup.ID, NormTitle: norm, ReleaseMBID: r.ID})
-				if light != norm {
-					titles[r.ReleaseGroup.ID] = append(titles[r.ReleaseGroup.ID], store.Alias{RGID: r.ReleaseGroup.ID, NormTitle: light, ReleaseMBID: r.ID})
+		if trimmed := bytes.TrimSpace(line); len(trimmed) > 0 {
+			lines = append(lines, trimmed)
+			batchBytes += len(trimmed)
+			total++
+			if len(lines) >= 256 || batchBytes >= 512<<10 {
+				if !flush() {
+					readErr = wctx.Err()
+					break
 				}
 			}
 		}
-		if readErr == io.EOF {
+		if err == io.EOF {
 			break
 		}
 	}
-	if count == 0 {
+	if readErr == nil && !flush() {
+		readErr = wctx.Err()
+	}
+	close(batches)
+	wg.Wait()
+
+	if firstErr != nil {
+		return nil, firstErr
+	}
+	if readErr != nil {
+		return nil, readErr
+	}
+	if total == 0 {
 		return nil, fmt.Errorf("release dump is empty")
 	}
 	w.mu.Lock()
-	w.relStatus.Records = count
+	w.relStatus.Records = total
 	w.mu.Unlock()
 	return titles, nil
 }

@@ -7,476 +7,1624 @@
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="icon" type="image/png" sizes="256x256" href="icon-256.png">
 <link rel="apple-touch-icon" href="icon-256.png">
+<script>
+(() => {
+  try {
+    const t = localStorage.getItem("dropwatch.theme");
+    if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+  } catch {}
+})();
+</script>
 <style>
   :root {
-    --bg: #faf9f7; --text: #21201d; --muted: #8a877f; --faint: #b5b2aa;
-    --line: #e7e5e0; --hover: #f1efeb; --barbg: #e7e5e0;
-    --accent: #b3541e; --owned: #4a7c59; --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --bg: #f5f2eb;
+    --rail: #ece7dc;
+    --surface: #fdfcf9;
+    --surface-2: #f1ede4;
+    --hover: #f4f0e7;
+    --unread-bg: #fdf7f2;
+    --ink: #1a1815;
+    --ink-2: #48443e;
+    --muted: #767168;
+    --faint: #a39d92;
+    --line: #e2dcd0;
+    --line-strong: #cbc4b5;
+    --accent: #c4511a;
+    --accent-hover: #a64112;
+    --accent-tint: #faece2;
+    --accent-line: #e4b497;
+    --owned: #2d6f46;
+    --owned-tint: #e7f3ec;
+    --owned-line: #b2d3bf;
+    --upcoming: #8f5c0c;
+    --upcoming-tint: #f8efd9;
+    --upcoming-line: #dfc58e;
+    --danger: #b83227;
+    --danger-tint: #fbeae8;
+    --bar-track: #e4ded1;
+    --sans: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", system-ui, sans-serif;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+    color-scheme: light;
   }
+
   @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #131312; --text: #d9d6cf; --muted: #7d7a72; --faint: #55534d;
-      --line: #262522; --hover: #1b1a18; --barbg: #262522;
-      --accent: #d97a3d; --owned: #6fa87f;
+    :root:not([data-theme="light"]) {
+      --bg: #151412;
+      --rail: #100f0e;
+      --surface: #1b1a18;
+      --surface-2: #22201d;
+      --hover: #24221f;
+      --unread-bg: #221b16;
+      --ink: #ede9df;
+      --ink-2: #bcb6aa;
+      --muted: #868077;
+      --faint: #57534c;
+      --line: #292723;
+      --line-strong: #3c3933;
+      --accent: #e07638;
+      --accent-hover: #ec8a4f;
+      --accent-tint: #2e1f16;
+      --accent-line: #6b3d22;
+      --owned: #5fb07c;
+      --owned-tint: #18291f;
+      --owned-line: #2c543c;
+      --upcoming: #dfa43b;
+      --upcoming-tint: #2b2314;
+      --upcoming-line: #5f481c;
+      --danger: #e05a4d;
+      --danger-tint: #2d1816;
+      --bar-track: #2a2824;
+      color-scheme: dark;
     }
   }
+
+  :root[data-theme="dark"] {
+    --bg: #151412;
+    --rail: #100f0e;
+    --surface: #1b1a18;
+    --surface-2: #22201d;
+    --hover: #24221f;
+    --unread-bg: #221b16;
+    --ink: #ede9df;
+    --ink-2: #bcb6aa;
+    --muted: #868077;
+    --faint: #57534c;
+    --line: #292723;
+    --line-strong: #3c3933;
+    --accent: #e07638;
+    --accent-hover: #ec8a4f;
+    --accent-tint: #2e1f16;
+    --accent-line: #6b3d22;
+    --owned: #5fb07c;
+    --owned-tint: #18291f;
+    --owned-line: #2c543c;
+    --upcoming: #dfa43b;
+    --upcoming-tint: #2b2314;
+    --upcoming-line: #5f481c;
+    --danger: #e05a4d;
+    --danger-tint: #2d1816;
+    --bar-track: #2a2824;
+    color-scheme: dark;
+  }
+
   * { box-sizing: border-box; }
+  html, body { height: 100%; }
   body {
-    margin: 0; background: var(--bg); color: var(--text);
-    font: 15px/1.45 system-ui, sans-serif;
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 14px/1.5 var(--sans);
     -webkit-font-smoothing: antialiased;
   }
-  .wrap { max-width: 760px; margin: 0 auto; padding: 2.2rem 1.25rem 5rem; }
 
-  header { display: flex; align-items: center; gap: 1.2rem; margin-bottom: .4rem; flex-wrap: wrap; }
-  .wordmark { font-weight: 700; font-size: 1.05rem; letter-spacing: -0.01em; }
-  .wordmark b { color: var(--accent); font-weight: 700; }
-  nav { display: flex; flex-wrap: wrap; gap: .1rem; max-width: 100%; }
-  nav .pill { white-space: nowrap; }
-  header .spring { flex: 1; }
-  header label { display: inline-flex; align-items: center; gap: .3rem; font-size: .8rem; color: var(--muted); cursor: pointer; }
-  .note { color: var(--muted); font-size: .85rem; margin: .4rem 0 1.4rem; min-height: 1.2em; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code {
+    font-family: var(--mono);
+    font-size: .84em;
+    background: var(--surface-2);
+    padding: .1rem .34rem;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+  }
+  .hidden { display: none !important; }
+  .ico { width: 15px; height: 15px; flex-shrink: 0; display: inline-block; }
 
   button {
-    border: 0; background: transparent; color: var(--muted); font: inherit;
-    font-size: .85rem; cursor: pointer; padding: .25rem .4rem;
+    font: inherit;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+    transition: background-color .12s ease, border-color .12s ease, color .12s ease, opacity .12s ease;
   }
-  button:hover { color: var(--text); }
-  button:disabled { color: var(--faint); cursor: default; }
-  button.danger { color: var(--accent); }
-
-  .pill {
-    font-size: .78rem; padding: .18rem .6rem; border-radius: 3px;
-    color: var(--muted); border: 1px solid transparent;
+  button:disabled { opacity: .45; cursor: default; pointer-events: none; }
+  button:focus-visible, input:focus-visible, select:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
   }
-  .pill.on { color: var(--text); border-color: var(--line); background: var(--hover); }
 
-  input[type=search] {
-    padding: .45rem 0; border: 0; border-bottom: 1px solid var(--line);
-    background: transparent; color: var(--text); font: inherit; outline: none;
+  /* ---------- buttons ---------- */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .4rem;
+    font-size: .8rem;
+    font-weight: 500;
+    padding: .44rem .85rem;
+    border: 1px solid var(--line-strong);
+    border-radius: 5px;
+    background: var(--surface);
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .btn:hover { background: var(--hover); border-color: var(--muted); }
+  .btn.solid {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  .btn.solid:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+  .btn.danger {
+    background: var(--danger-tint);
+    border-color: var(--danger);
+    color: var(--danger);
+  }
+  .btn.danger:hover { background: var(--danger); color: #fff; }
+  .btn.sm { font-size: .75rem; padding: .28rem .62rem; }
+  .btn.xs { font-size: .72rem; padding: .18rem .48rem; border-radius: 4px; }
+
+  .link-btn {
+    font-size: .8rem;
+    color: var(--muted);
+    padding: .2rem 0;
+    white-space: nowrap;
+  }
+  .link-btn:hover { color: var(--ink); }
+  .link-btn.accent { color: var(--accent); font-weight: 500; }
+  .link-btn.danger { color: var(--danger); font-weight: 500; }
+
+  /* ---------- rectangular stamps (printed catalog labels) ---------- */
+  .stamp {
+    display: inline-flex;
+    align-items: center;
+    font-family: var(--mono);
+    font-size: .67rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .05em;
+    padding: .1rem .4rem;
+    border-radius: 3px;
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .stamp.accent { background: var(--accent-tint); border-color: var(--accent-line); color: var(--accent); }
+  .stamp.owned { background: var(--owned-tint); border-color: var(--owned-line); color: var(--owned); }
+  .stamp.upcoming { background: var(--upcoming-tint); border-color: var(--upcoming-line); color: var(--upcoming); }
+  .stamp.quiet { background: transparent; border-color: var(--line); color: var(--faint); }
+
+  /* ---------- shell: tonal left rail + main workspace ---------- */
+  .shell {
+    display: grid;
+    grid-template-columns: 244px minmax(0, 1fr);
+    min-height: 100vh;
+  }
+
+  .rail {
+    background: var(--rail);
+    border-right: 1px solid var(--line);
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    padding: 1.25rem 0 1.15rem;
+    overflow-y: auto;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: .7rem;
+    padding: 0 1.2rem 1.15rem;
+    border-bottom: 1px solid var(--line);
+    color: var(--ink);
+    text-decoration: none;
+  }
+  .brand:hover { text-decoration: none; }
+  .brand img { width: 28px; height: 28px; display: block; }
+  .brand-text { display: flex; flex-direction: column; line-height: 1.15; }
+  .wordmark {
+    font-weight: 700;
+    font-size: 1.08rem;
+    letter-spacing: -0.025em;
+  }
+  .wordmark b { color: var(--accent); font-weight: 700; }
+  .brand-sub {
+    font-family: var(--mono);
+    font-size: .64rem;
+    text-transform: uppercase;
+    letter-spacing: .09em;
+    color: var(--muted);
+    margin-top: .15rem;
+  }
+
+  nav.rail-nav {
+    display: flex;
+    flex-direction: column;
+    padding: .85rem .75rem;
+    gap: 2px;
+  }
+  nav.rail-nav .nav-item {
+    display: flex;
+    align-items: center;
+    gap: .62rem;
+    padding: .5rem .65rem;
+    border-radius: 5px;
+    font-size: .87rem;
+    color: var(--ink-2);
+    border: 1px solid transparent;
+    text-align: left;
+  }
+  nav.rail-nav .nav-item .ico { color: var(--muted); }
+  nav.rail-nav .nav-item:hover {
+    color: var(--ink);
+    background: var(--surface-2);
+  }
+  nav.rail-nav .nav-item.on {
+    color: var(--ink);
+    font-weight: 600;
+    background: var(--surface);
+    border-color: var(--line);
+  }
+  nav.rail-nav .nav-item.on .ico { color: var(--accent); }
+  nav.rail-nav .nav-label { flex: 1; }
+
+  .nav-count {
+    font-family: var(--mono);
+    font-size: .71rem;
+    font-variant-numeric: tabular-nums;
+    padding: .05rem .38rem;
+    border-radius: 3px;
+    color: var(--muted);
+    background: var(--surface-2);
+  }
+  .nav-count:empty { display: none; }
+  .nav-count.unread {
+    background: var(--accent);
+    color: #fff;
+    font-weight: 600;
+  }
+
+  /* quiet hi-fi collection meter in the rail */
+  .rail-meter {
+    margin: .5rem .95rem 0;
+    padding: .75rem .8rem;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+  }
+  .rail-meter-top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    font-family: var(--mono);
+    font-size: .7rem;
+    color: var(--muted);
+    margin-bottom: .45rem;
+  }
+  .rail-meter-top strong {
+    font-size: .82rem;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+  .rail-meter-track {
+    height: 6px;
+    background: var(--bar-track);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  .rail-meter-track i {
+    display: block;
+    height: 100%;
+    background: var(--owned);
+    transition: width .25s ease;
+  }
+  .rail-meter-sub {
+    margin-top: .45rem;
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--mono);
+    font-size: .68rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+  }
+  .rail-meter-sub .miss { color: var(--accent); }
+
+  .rail-foot {
+    margin-top: auto;
+    padding: 1rem .95rem 0;
+    border-top: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    gap: .8rem;
+  }
+  #syncControls {
+    display: flex;
+    flex-direction: column;
+    gap: .45rem;
+  }
+  #syncControls:empty { display: none; }
+  #syncControls .btn { width: 100%; }
+  .sync-opt {
+    display: inline-flex;
+    align-items: center;
+    gap: .42rem;
+    font-size: .76rem;
+    color: var(--muted);
+    cursor: pointer;
+    user-select: none;
+  }
+  .sync-opt input { accent-color: var(--accent); margin: 0; }
+
+  .rail-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-family: var(--mono);
+    font-size: .71rem;
+    color: var(--faint);
+  }
+  .theme-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    font-family: var(--mono);
+    font-size: .7rem;
+    color: var(--muted);
+    padding: .2rem .48rem;
+    border: 1px solid var(--line-strong);
+    border-radius: 4px;
+    background: var(--surface);
+  }
+  .theme-switch:hover { color: var(--ink); border-color: var(--muted); }
+
+  /* ---------- main workspace ---------- */
+  .main {
+    min-width: 0;
+    padding: 1.85rem 2.5rem 5rem;
+  }
+  .content {
+    max-width: 900px;
+  }
+
+  .status-strip {
+    display: flex;
+    align-items: center;
+    gap: .65rem;
+    padding: .62rem .85rem;
+    margin-bottom: 1.25rem;
+    background: var(--accent-tint);
+    border: 1px solid var(--accent-line);
+    border-left: 3px solid var(--accent);
+    border-radius: 5px;
+    font-family: var(--mono);
+    font-size: .77rem;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+  .status-strip .msg { flex: 1; }
+  .status-strip .dismiss {
+    font-size: .72rem;
+    color: var(--muted);
+    padding: .1rem .35rem;
+  }
+  .status-strip .dismiss:hover { color: var(--ink); }
+
+  /* ---------- page headers ---------- */
+  .page-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1rem;
+    padding-bottom: .8rem;
+    border-bottom: 1px solid var(--line-strong);
+    margin-bottom: 1.1rem;
+    flex-wrap: wrap;
+  }
+  .page-head h1 {
+    margin: 0;
+    font-size: 1.55rem;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    line-height: 1.15;
+  }
+  .page-head .summary {
+    font-family: var(--mono);
+    font-size: .78rem;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .page-head .summary strong { color: var(--accent); font-weight: 600; }
+  .page-sub {
+    margin: -.45rem 0 1.15rem;
+    font-size: .84rem;
+    color: var(--muted);
+    max-width: 44rem;
+  }
+
+  /* ---------- toolbars & tactile controls ---------- */
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    margin-bottom: 1.25rem;
+    flex-wrap: wrap;
+  }
+  .bar .spring { flex: 1; }
+
+  .search-field {
+    position: relative;
+    flex: 1;
+    min-width: 14rem;
+    display: flex;
+    align-items: center;
+  }
+  .search-field .s-ico {
+    position: absolute;
+    left: .7rem;
+    color: var(--faint);
+    pointer-events: none;
+  }
+  .search-field input[type=search] {
+    width: 100%;
+    font: inherit;
+    font-size: .86rem;
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--line-strong);
+    border-radius: 5px;
+    padding: .46rem 2.2rem .46rem 2.15rem;
+    outline: none;
+  }
+  .search-field input[type=search]:focus { border-color: var(--accent); }
+  .search-field input[type=search]::placeholder { color: var(--faint); }
+  .search-field .kbd {
+    position: absolute;
+    right: .6rem;
+    font-family: var(--mono);
+    font-size: .68rem;
+    color: var(--faint);
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    padding: .02rem .34rem;
+    pointer-events: none;
+  }
+  .search-field input:focus ~ .kbd { display: none; }
+
+  .tab-group {
+    display: inline-flex;
+    align-items: center;
+    gap: .25rem;
+    flex-wrap: wrap;
+  }
+  .tab-label {
+    font-family: var(--mono);
+    font-size: .67rem;
+    text-transform: uppercase;
+    letter-spacing: .07em;
+    color: var(--muted);
+    margin-right: .25rem;
+  }
+  .tab-track {
+    display: inline-flex;
+    align-items: center;
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    padding: 2px;
+    gap: 2px;
+  }
+  .tab {
+    font-size: .79rem;
+    font-weight: 500;
+    color: var(--muted);
+    padding: .28rem .65rem;
+    border-radius: 4px;
+    border: 1px solid transparent;
+    white-space: nowrap;
+  }
+  .tab:hover { color: var(--ink); }
+  .tab.on {
+    color: var(--ink);
+    background: var(--surface);
+    border-color: var(--line);
+  }
+  .tab .n {
+    font-family: var(--mono);
+    font-size: .72rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+    margin-left: .25rem;
+  }
+  .tab.on .n.accent { color: var(--accent); font-weight: 600; }
+
+  .toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: .36rem;
+    font-size: .78rem;
+    font-weight: 500;
+    color: var(--muted);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    padding: .28rem .62rem;
+    white-space: nowrap;
+  }
+  .toggle::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 1px;
+    background: var(--line-strong);
+  }
+  .toggle:hover { color: var(--ink); border-color: var(--line-strong); }
+  .toggle.on {
+    color: var(--ink);
+    background: var(--accent-tint);
+    border-color: var(--accent-line);
+  }
+  .toggle.on::before { background: var(--accent); }
+
+  /* ---------- framed catalog ledgers ---------- */
+  .section-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin: 1.65rem 0 .5rem;
+  }
+  .section-head:first-child { margin-top: 0; }
+  .section-head h2 {
+    margin: 0;
+    font-family: var(--mono);
+    font-size: .72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .09em;
+    color: var(--muted);
+  }
+  .section-head.accent h2 { color: var(--accent); }
+  .section-head .agg {
+    font-family: var(--mono);
+    font-size: .74rem;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ledger {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .ledger.accent-frame {
+    border-color: var(--accent-line);
+  }
+  .ledger.subdued {
+    background: var(--bg);
+    border-color: var(--line);
+  }
+
+  .col-head {
+    display: grid;
+    align-items: center;
+    gap: .9rem;
+    padding: .48rem .95rem;
+    background: var(--surface-2);
+    border-bottom: 1px solid var(--line);
+    font-family: var(--mono);
+    font-size: .67rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    color: var(--muted);
+  }
+
+  /* ---------- artists rows ---------- */
+  .artists-grid {
+    grid-template-columns: minmax(0, 1fr) 112px 58px 94px 14px;
+  }
+  .arow {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 112px 58px 94px 14px;
+    align-items: center;
+    gap: .9rem;
+    padding: .62rem .95rem;
+    border-bottom: 1px solid var(--line);
+    cursor: pointer;
+  }
+  .arow:last-child { border-bottom: 0; }
+  .arow:hover { background: var(--hover); }
+  .arow.lookup-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .arow .ident {
+    display: flex;
+    align-items: baseline;
+    gap: .55rem;
+    min-width: 0;
+  }
+  .arow .name {
+    font-weight: 600;
+    color: var(--ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .arow .dis {
+    font-size: .79rem;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+  }
+  .arow .meter {
+    height: 6px;
+    background: var(--bar-track);
+    border-radius: 2px;
+    overflow: hidden;
     width: 100%;
   }
-  input[type=search]:focus { border-bottom-color: var(--accent); }
-  input[type=search]::placeholder { color: var(--faint); }
-
-  .controls { display: flex; align-items: baseline; gap: .5rem; margin: .4rem 0 1.2rem; flex-wrap: wrap; }
-  .controls input[type=search] { flex: 1; min-width: 12rem; }
-
-  .sectionhead {
-    display: flex; align-items: baseline; justify-content: space-between;
-    border-bottom: 1px solid var(--line); padding-bottom: .4rem; margin: 1.4rem 0 .2rem;
+  .arow .meter i {
+    display: block;
+    height: 100%;
+    background: var(--owned);
   }
-  .sectionhead:first-child { margin-top: 0; }
-  .sectionhead h2 {
-    margin: 0; font-size: .75rem; font-weight: 600; text-transform: uppercase;
-    letter-spacing: .09em; color: var(--muted);
+  .arow .frac {
+    font-family: var(--mono);
+    font-size: .76rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+    text-align: right;
   }
-  .sectionhead .agg { font-family: var(--mono); font-size: .75rem; color: var(--muted); }
+  .arow .gap { justify-self: end; }
+  .arow .chev { color: var(--faint); font-size: .95rem; text-align: right; }
+  .arow:hover .chev { color: var(--accent); }
+  .arow .go { font-family: var(--mono); font-size: .75rem; color: var(--muted); }
+  .arow:hover .go { color: var(--accent); }
 
-  .row {
-    display: flex; align-items: baseline; gap: .8rem;
-    padding: .55rem .4rem; margin: 0 -.4rem;
-    border-bottom: 1px solid var(--line); cursor: pointer;
+  /* ---------- library rows ---------- */
+  .lib-grid {
+    grid-template-columns: 52px minmax(0, 1.05fr) minmax(0, 1.45fr) 72px;
   }
-  .row:hover { background: var(--hover); }
-  .row .name { font-weight: 500; }
-  .row .dis { color: var(--faint); font-size: .8rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .row .spring { flex: 1; }
-  .row .bar { width: 72px; height: 3px; background: var(--barbg); border-radius: 2px; align-self: center; flex-shrink: 0; }
-  .row .bar i { display: block; height: 100%; background: var(--owned); border-radius: 2px; }
-  .row .frac { font-family: var(--mono); font-size: .8rem; color: var(--muted); min-width: 4em; text-align: right; }
-  .row .gap { font-family: var(--mono); font-size: .8rem; color: var(--accent); min-width: 6em; text-align: right; }
-  .row .gap.done { color: var(--faint); }
+  .lrow {
+    display: grid;
+    grid-template-columns: 52px minmax(0, 1.05fr) minmax(0, 1.45fr) 72px;
+    align-items: center;
+    gap: .9rem;
+    padding: .56rem .95rem;
+    border-bottom: 1px solid var(--line);
+    cursor: pointer;
+  }
+  .lrow:last-child { border-bottom: 0; }
+  .lrow:hover { background: var(--hover); }
+  .lrow .yr { font-family: var(--mono); font-size: .77rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .lrow .artist { color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lrow .title { color: var(--ink); font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lrow .kind { justify-self: end; }
 
-  .empty { color: var(--muted); padding: 1.5rem 0; font-size: .9rem; }
-  .hint { color: var(--faint); font-size: .82rem; margin-top: 1rem; line-height: 1.6; }
+  /* ---------- artist detail header & release rows ---------- */
+  .crumbs { margin-bottom: .75rem; }
+  .artist-band {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 1.15rem 1.25rem;
+    margin-bottom: 1.15rem;
+  }
+  .artist-band-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+  }
+  .artist-band h1 {
+    margin: 0;
+    font-size: 1.65rem;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    line-height: 1.15;
+  }
+  .artist-band-meta {
+    display: flex;
+    align-items: center;
+    gap: .45rem;
+    margin-top: .5rem;
+    flex-wrap: wrap;
+  }
+  .artist-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: .45rem;
+    flex-wrap: wrap;
+  }
+  .artist-bar {
+    height: 6px;
+    background: var(--bar-track);
+    border-radius: 2px;
+    overflow: hidden;
+    margin-top: .95rem;
+  }
+  .artist-bar i { display: block; height: 100%; background: var(--owned); transition: width .25s ease; }
 
-  /* artist detail */
-  .crumbs { margin-bottom: 1.6rem; }
-  .crumbs button { padding-left: 0; }
-  .artisthead { display: flex; align-items: baseline; gap: .9rem; margin-bottom: .3rem; }
-  .artisthead h2 { margin: 0; font-size: 1.5rem; letter-spacing: -0.02em; }
-  .artisthead .counts { font-family: var(--mono); font-size: .8rem; color: var(--muted); }
-  .filters { display: flex; gap: .2rem; align-items: center; margin: 1rem 0 1.2rem; flex-wrap: wrap; }
-  .filters .spring { flex: 1; }
-
-  .rel {
-    display: flex; align-items: baseline; gap: .8rem;
-    padding: .45rem .4rem; margin: 0 -.4rem;
+  .rrow {
+    display: grid;
+    grid-template-columns: 20px 46px minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: .75rem;
+    padding: .58rem .95rem;
     border-bottom: 1px solid var(--line);
   }
-  .rel:hover { background: var(--hover); }
-  .rel .year { font-family: var(--mono); font-size: .8rem; color: var(--muted); width: 2.9em; flex-shrink: 0; }
-  .rel .artist { color: var(--muted); }
-  .rel .title { min-width: 0; }
-  .rel .tag {
-    font-family: var(--mono); font-size: .68rem; color: var(--faint);
-    text-transform: uppercase; letter-spacing: .05em;
+  .rrow:last-child { border-bottom: 0; }
+  .rrow:hover { background: var(--hover); }
+  .rrow .mark {
+    width: 18px;
+    height: 18px;
+    border-radius: 3px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--mono);
+    font-size: .72rem;
+    font-weight: 700;
   }
-  .rel .spring { flex: 1; }
-  .rel .src { font-family: var(--mono); font-size: .68rem; color: var(--faint); }
-  .rel .st { display: flex; gap: .1rem; visibility: hidden; }
-  .rel:hover .st { visibility: visible; }
-  .rel .st button { font-size: .78rem; }
-  .rel .st button.cur { color: var(--accent); }
-  .rel.owned .title { color: var(--muted); }
-  .rel.owned::before { content: "✓"; color: var(--owned); font-size: .8rem; width: 0; margin-left: -.9rem; margin-right: .1rem; }
-  .rel.ignored { opacity: .45; }
-  .rel.ignored .title { text-decoration: line-through; text-decoration-color: var(--faint); }
-  .rel.missing .year { color: var(--accent); }
+  .rrow.owned .mark { background: var(--owned-tint); color: var(--owned); }
+  .rrow.missing .mark { background: var(--accent-tint); color: var(--accent); }
+  .rrow.ignored .mark { background: var(--surface-2); color: var(--faint); }
+  .rrow .yr {
+    font-family: var(--mono);
+    font-size: .77rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+  }
+  .rrow.missing .yr { color: var(--accent); font-weight: 600; }
+  .rrow .rtitle {
+    display: flex;
+    align-items: baseline;
+    gap: .48rem;
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+  .rrow .title { font-weight: 500; color: var(--ink); }
+  .rrow.owned .title { color: var(--ink-2); font-weight: 400; }
+  .rrow.ignored { opacity: .5; }
+  .rrow.ignored .title { text-decoration: line-through; text-decoration-color: var(--faint); }
+  .rrow .src {
+    font-family: var(--mono);
+    font-size: .68rem;
+    text-transform: uppercase;
+    letter-spacing: .05em;
+    color: var(--faint);
+  }
+  .rrow .st {
+    display: inline-flex;
+    gap: .3rem;
+  }
+  .rrow .st button {
+    font-size: .72rem;
+    font-weight: 500;
+    padding: .18rem .5rem;
+    border-radius: 4px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--muted);
+  }
+  .rrow .st button:hover { color: var(--ink); border-color: var(--line-strong); }
+  .rrow .st button.cur-owned {
+    color: var(--owned);
+    background: var(--owned-tint);
+    border-color: var(--owned-line);
+  }
+  .rrow .st button.cur-ignored {
+    color: var(--accent);
+    background: var(--accent-tint);
+    border-color: var(--accent-line);
+  }
 
-  /* settings: hairline rows like the lists, inputs like the search field */
-  .settab { max-width: 40rem; }
-  #settingsView .hint, #notificationsView .hint { color: var(--muted); }
+  /* ---------- new releases (notifications) ---------- */
+  .nrow {
+    display: grid;
+    grid-template-columns: 20px 88px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .85rem;
+    padding: .78rem .95rem;
+    border-bottom: 1px solid var(--line);
+    border-left: 3px solid transparent;
+  }
+  .nrow:last-child { border-bottom: 0; }
+
+  .nrow.unread {
+    background: var(--unread-bg);
+    border-left-color: var(--accent);
+  }
+  .nrow.unread:hover { background: var(--hover); }
+  .nrow.unread .nmark {
+    width: 18px;
+    height: 18px;
+    border-radius: 3px;
+    background: var(--accent-tint);
+    color: var(--accent);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: .68rem;
+  }
+  .nrow.unread .ndate { color: var(--ink-2); font-weight: 600; }
+
+  .nrow.read {
+    opacity: .64;
+  }
+  .nrow.read:hover { opacity: .95; background: var(--hover); }
+  .nrow.read .nmark {
+    width: 18px;
+    height: 18px;
+    border-radius: 3px;
+    background: var(--surface-2);
+    color: var(--faint);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: .7rem;
+  }
+  .nrow.read .nartist,
+  .nrow.read .ntitle {
+    color: var(--muted);
+    font-weight: 400;
+  }
+
+  .ndate {
+    font-family: var(--mono);
+    font-size: .76rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .nmain { min-width: 0; }
+  .nlink {
+    display: inline;
+    text-align: left;
+    font-size: .92rem;
+    line-height: 1.38;
+    color: var(--ink);
+  }
+  .nlink:hover .ntitle { color: var(--accent); text-decoration: underline; }
+  .nartist { font-weight: 600; color: var(--ink); }
+  .nsep { color: var(--faint); margin: 0 .35rem; }
+  .ntitle { font-weight: 500; color: var(--ink); }
+  .nmeta {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    margin-top: .28rem;
+    flex-wrap: wrap;
+  }
+
+  .nactions {
+    display: inline-flex;
+    align-items: center;
+    gap: .32rem;
+    white-space: nowrap;
+  }
+  .nactions .triage {
+    display: inline-flex;
+    gap: .28rem;
+    opacity: .45;
+  }
+  .nrow:hover .nactions .triage,
+  .nrow:focus-within .nactions .triage { opacity: 1; }
+
+  /* ---------- empty states & hints ---------- */
+  .empty-box {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 1.8rem 1.35rem;
+    color: var(--muted);
+    font-size: .88rem;
+    line-height: 1.6;
+  }
+  .empty-box strong { color: var(--ink); font-weight: 600; }
+  .empty-box .actions { margin-top: .85rem; display: flex; gap: .55rem; flex-wrap: wrap; }
+  .hint {
+    color: var(--muted);
+    font-size: .82rem;
+    line-height: 1.6;
+    margin: .95rem 0 0;
+  }
+  .note-inline {
+    font-family: var(--mono);
+    font-size: .78rem;
+    color: var(--muted);
+  }
+  .note-inline.err { color: var(--danger); }
+
+  /* ---------- settings ---------- */
+  .settab { max-width: 44rem; }
   .srow { border-bottom: 1px solid var(--line); }
-  .srow .line { display: flex; align-items: baseline; gap: .8rem; padding: .55rem 0; }
-  .srow .name { font-weight: 500; min-width: 8.5rem; display: inline-flex; gap: .45rem; align-items: baseline; cursor: default; }
+  .srow:last-child { border-bottom: 0; }
+  .srow .line {
+    display: flex;
+    align-items: center;
+    gap: .85rem;
+    padding: .75rem 1rem;
+  }
+  .srow .name {
+    font-weight: 600;
+    min-width: 9rem;
+    display: inline-flex;
+    gap: .5rem;
+    align-items: center;
+    cursor: default;
+  }
   .srow label.name { cursor: pointer; }
-  .srow .where { flex: 1; min-width: 0; font-family: var(--mono); font-size: .78rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .srow .state { font-family: var(--mono); font-size: .75rem; color: var(--faint); white-space: nowrap; }
+  .srow .where {
+    flex: 1;
+    min-width: 0;
+    font-family: var(--mono);
+    font-size: .77rem;
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .srow .state {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    font-family: var(--mono);
+    font-size: .72rem;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .srow .state::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--faint);
+  }
   .srow .state.ok { color: var(--owned); }
-  .srow .state.err { color: var(--accent); }
+  .srow .state.ok::before { background: var(--owned); }
+  .srow .state.err { color: var(--danger); }
+  .srow .state.err::before { background: var(--danger); }
   .srow.off .name { color: var(--muted); }
-  .srow .fields { padding: 0 0 .7rem; }
-  .srow .fields:empty { padding: 0; }
-  .progress { font-family: var(--mono); font-size: .75rem; color: var(--muted); }
-  .progress:not(:empty) { padding: 0 0 .55rem; }
-  .progress .err { color: var(--accent); }
-  .field { display: grid; grid-template-columns: 8.5rem 1fr; align-items: baseline; gap: .4rem .8rem; margin: .35rem 0; }
-  .field > span:first-child { color: var(--muted); font-size: .85rem; }
-  .field input[type=text], .field input[type=password], .field input[type=url], .field input[type=time] {
-    font: inherit; color: var(--text); background: transparent; width: 100%; min-width: 0;
-    border: 0; border-bottom: 1px solid var(--line); padding: .3rem 0; outline: none;
+  .srow .fields {
+    padding: .85rem 1rem 1rem;
+    background: var(--surface-2);
+    border-top: 1px solid var(--line);
   }
-  .field input[type=time], .field select { width: auto; justify-self: start; }
-  #scheduleForm > .sectionhead { margin-top: 1.6rem; }
-  @media (max-width: 560px) {
-    .field { grid-template-columns: 1fr; gap: .1rem; }
-    .srow .name { min-width: 0; }
-    .secret-note { margin-left: 0 !important; }
+  .srow .fields:empty { display: none; }
+
+  .ledger-pad { padding: 1rem 1.1rem; }
+
+  .progress {
+    font-family: var(--mono);
+    font-size: .74rem;
+    color: var(--muted);
   }
-  .field input:focus { border-bottom-color: var(--accent); }
+  .progress:not(:empty) { padding: 0 1rem .75rem; }
+  .ledger-pad .progress:not(:empty) { padding: .45rem 0 0; }
+  .progress .err { color: var(--danger); }
+  .progress-bar {
+    height: 5px;
+    background: var(--bar-track);
+    border-radius: 2px;
+    overflow: hidden;
+    margin-top: .45rem;
+  }
+  .progress-bar i { display: block; height: 100%; background: var(--accent); }
+
+  .field {
+    display: grid;
+    grid-template-columns: 9rem minmax(0, 1fr);
+    align-items: center;
+    gap: .4rem .9rem;
+    margin: .5rem 0;
+  }
+  .field:first-child { margin-top: 0; }
+  .field:last-child { margin-bottom: 0; }
+  .field > span:first-child { color: var(--ink-2); font-size: .83rem; font-weight: 500; }
+  .field-control { display: flex; flex-direction: column; gap: .28rem; min-width: 0; }
+  .field input[type=text],
+  .field input[type=password],
+  .field input[type=url],
+  .field input[type=time],
+  .field select {
+    font: inherit;
+    font-size: .86rem;
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--line-strong);
+    border-radius: 4px;
+    padding: .4rem .62rem;
+    width: 100%;
+    min-width: 0;
+    outline: none;
+  }
+  .field input:focus, .field select:focus { border-color: var(--accent); }
   .field input::placeholder { color: var(--faint); }
-  .field select { font: inherit; font-size: .9rem; color: var(--text); background: var(--bg); border: 0; border-bottom: 1px solid var(--line); padding: .1rem 0; }
+  .field input[type=time], .field select { width: auto; justify-self: start; }
   input[type=checkbox] { accent-color: var(--accent); }
-  .days { display: flex; gap: .15rem; flex-wrap: wrap; }
-  .savebar { display: flex; align-items: baseline; gap: .8rem; margin: 1rem 0; }
-  .savebar .note { margin: 0; }
-  .savebar .pill:not(:disabled) { color: var(--text); border-color: var(--line); background: var(--hover); }
-  .secret-note { font-size: .78rem; color: var(--faint); grid-column: 2; margin-top: -.2rem; }
-  .secret-note button { padding: 0; font-size: .78rem; }
-  .token { font-family: var(--mono); font-size: .8rem; word-break: break-all; background: var(--hover); padding: .5rem; border-radius: 3px; margin-top: .3rem; }
-  details.hint summary { cursor: pointer; color: var(--muted); margin-top: 1.2rem; }
-  details.hint p { margin: .6rem 0; }
-  .notification { padding: .8rem 0; border-bottom: 1px solid var(--line); display: flex; align-items: baseline; gap: .8rem; }
-  .notification .text { flex: 1; min-width: 0; }
-  .notification .mark { visibility: hidden; font-size: .78rem; flex-shrink: 0; }
-  .notification:hover .mark, .notification .mark:focus { visibility: visible; }
-  .notification.unread { border-left: 2px solid var(--accent); padding-left: .7rem; }
-  .notification p { margin: .2rem 0; }
-  .notification button { color: var(--text); padding-left: 0; font-weight: 500; text-align: left; }
-  .notification .detail { color: var(--muted); font-size: .8rem; }
 
-  #authView { max-width: 22rem; margin: 18vh auto 0; }
-  #authView .wordmark { display: block; margin-bottom: 1.6rem; }
-  #authView .mark { display: block; width: 52px; height: 52px; margin: 0 0 .9rem -4px; }
-  .about { display: flex; gap: 1.2rem; align-items: center; padding: .4rem 0 1.2rem; }
-  .about img { width: 72px; height: 72px; flex-shrink: 0; }
-  .about .wordmark { font-size: 1.25rem; }
-  .about p { margin: .3rem 0 0; }
-  .srow a { color: var(--text); text-decoration: none; }
-  .srow a:hover { color: var(--accent); }
-  #authView h2 { font-size: .75rem; font-weight: 600; text-transform: uppercase; letter-spacing: .09em; color: var(--muted); margin: 0 0 .8rem; }
-  #authView input { width: 100%; font: inherit; color: var(--text); background: var(--bg); border: 0; border-bottom: 1px solid var(--line); padding: .45rem 0; outline: none; margin-bottom: .6rem; }
-  #authView input:focus { border-bottom-color: var(--accent); }
+  .days { display: flex; gap: .32rem; flex-wrap: wrap; }
+  .days .toggle { padding: .22rem .54rem; font-size: .75rem; }
+  .savebar { display: flex; align-items: center; gap: .8rem; margin: 1.05rem 0 .25rem; flex-wrap: wrap; }
+  .secret-note { font-size: .76rem; color: var(--muted); }
+  .secret-note button { font-size: .76rem; color: var(--accent); }
+  .secret-note button:hover { text-decoration: underline; }
 
-  .hidden { display: none; }
-  @media (max-width: 560px) {
-    .row .frac, .row .bar, .rel .src { display: none; }
-    .rel .st, .notification .mark { visibility: visible; }
+  .token-wrap {
+    display: flex;
+    align-items: center;
+    gap: .6rem;
+    margin-top: .45rem;
+    padding: .5rem .65rem;
+    background: var(--surface);
+    border: 1px solid var(--line-strong);
+    border-radius: 4px;
+  }
+  .token {
+    font-family: var(--mono);
+    font-size: .78rem;
+    word-break: break-all;
+    flex: 1;
+  }
+
+  details.hint {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: .75rem 1rem;
+    margin-top: 1.1rem;
+  }
+  details.hint summary { cursor: pointer; color: var(--ink-2); font-weight: 600; }
+  details.hint p { margin: .6rem 0 0; }
+
+  .about-head {
+    display: flex;
+    gap: 1.1rem;
+    align-items: center;
+    padding: 1.15rem 1.1rem;
+    border-bottom: 1px solid var(--line);
+    background: var(--surface-2);
+  }
+  .about-head img { width: 58px; height: 58px; flex-shrink: 0; }
+  .about-head .wordmark { font-size: 1.3rem; }
+  .about-head p { margin: .25rem 0 0; color: var(--muted); font-size: .84rem; }
+
+  /* ---------- auth ---------- */
+  #authShell {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.5rem;
+  }
+  #authView {
+    width: 100%;
+    max-width: 23rem;
+    background: var(--surface);
+    border: 1px solid var(--line-strong);
+    border-top: 3px solid var(--accent);
+    border-radius: 6px;
+    padding: 1.75rem 1.65rem 1.65rem;
+  }
+  #authView .auth-brand {
+    display: flex;
+    align-items: center;
+    gap: .65rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 1.25rem;
+  }
+  #authView .mark { width: 32px; height: 32px; display: block; }
+  #authView .wordmark { font-size: 1.2rem; }
+  #authView h2 {
+    margin: 0 0 .35rem;
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  #authView .hint { margin: 0 0 1rem; }
+  #authView input {
+    width: 100%;
+    font: inherit;
+    color: var(--ink);
+    background: var(--bg);
+    border: 1px solid var(--line-strong);
+    border-radius: 4px;
+    padding: .52rem .7rem;
+    outline: none;
+    margin-bottom: .7rem;
+  }
+  #authView input:focus { border-color: var(--accent); }
+  #authView button[type=submit] { width: 100%; padding: .55rem 1rem; }
+  #authMessage { margin: .8rem 0 0; min-height: 1.2em; font-family: var(--mono); font-size: .78rem; color: var(--danger); }
+
+  /* ---------- responsive ---------- */
+  @media (max-width: 860px) {
+    .shell { grid-template-columns: 1fr; }
+    .rail {
+      position: static;
+      height: auto;
+      border-right: 0;
+      border-bottom: 1px solid var(--line);
+      padding: .85rem 1.1rem;
+      gap: .65rem;
+    }
+    .brand { padding: 0 0 .65rem; }
+    .rail-meter { display: none; }
+    nav.rail-nav {
+      flex-direction: row;
+      padding: 0;
+      overflow-x: auto;
+      gap: .3rem;
+    }
+    nav.rail-nav .nav-item { padding: .38rem .6rem; white-space: nowrap; }
+    .rail-foot {
+      margin-top: 0;
+      padding: .65rem 0 0;
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+    #syncControls { flex-direction: row; align-items: center; }
+    #syncControls .btn { width: auto; }
+    .main { padding: 1.35rem 1rem 4rem; }
+  }
+
+  @media (max-width: 620px) {
+    .artists-grid, .arow { grid-template-columns: minmax(0, 1fr) auto 12px; }
+    .arow .meter, .arow .frac, .col-head .hide-sm { display: none; }
+    .lib-grid, .lrow { grid-template-columns: 46px minmax(0, 1fr); gap: .15rem .75rem; }
+    .lrow .kind { display: none; }
+    .lrow .yr { grid-row: span 2; align-self: start; padding-top: .15rem; }
+    .lrow .artist { grid-column: 2; font-size: .78rem; color: var(--muted); }
+    .lrow .title { grid-column: 2; }
+    .rrow { grid-template-columns: 18px 42px minmax(0, 1fr) auto; }
+    .rrow .src { display: none; }
+    .nrow { grid-template-columns: 18px minmax(0, 1fr); gap: .4rem .65rem; }
+    .ndate { grid-column: 2; }
+    .nmain { grid-column: 2; }
+    .nactions { grid-column: 2; }
+    .nactions .triage { opacity: 1; }
+    .field { grid-template-columns: 1fr; gap: .25rem; }
+    .srow .name { min-width: 0; }
+    .srow .line { flex-wrap: wrap; }
   }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <form id="authView" class="hidden">
-    <img class="mark" src="icon-256.png" alt="" width="52" height="52">
-    <span class="wordmark">drop<b>watch</b></span>
+
+<div id="authShell" class="hidden">
+  <form id="authView">
+    <div class="auth-brand">
+      <img class="mark" src="icon-256.png" alt="" width="32" height="32">
+      <span class="wordmark">drop<b>watch</b></span>
+    </div>
     <h2 id="authTitle">Log in</h2>
     <p class="hint" id="authHint"></p>
-    <input type="password" id="authPassword" autocomplete="current-password" placeholder="password" required>
-    <input type="password" id="authConfirm" class="hidden" autocomplete="new-password" placeholder="repeat password">
-    <button type="submit" class="pill on" id="authSubmit">log in</button>
-    <p class="note" id="authMessage" role="status"></p>
+    <input type="password" id="authPassword" autocomplete="current-password" placeholder="Password" required>
+    <input type="password" id="authConfirm" class="hidden" autocomplete="new-password" placeholder="Repeat password">
+    <button type="submit" class="btn solid" id="authSubmit">Log in</button>
+    <p id="authMessage" role="status"></p>
   </form>
-  <div id="app" class="hidden">
-  <header>
-    <span class="wordmark">drop<b>watch</b></span>
-    <nav>
-      <button type="button" class="pill on" data-view="artists">artists</button>
-      <button type="button" class="pill" data-view="library">library</button>
-      <button type="button" class="pill" data-view="lookup">lookup</button>
-      <button type="button" class="pill" data-view="notifications" id="notificationsTab">notifications</button>
-      <button type="button" class="pill" data-view="settings">settings</button>
+</div>
+
+<div id="app" class="shell hidden">
+  <aside class="rail">
+    <a class="brand" href="#artists">
+      <img src="icon-256.png" alt="" width="28" height="28">
+      <div class="brand-text">
+        <span class="wordmark">drop<b>watch</b></span>
+        <span class="brand-sub">release radar</span>
+      </div>
+    </a>
+
+    <nav class="rail-nav" aria-label="Primary">
+      <button type="button" class="nav-item on" data-view="artists">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/></svg>
+        <span class="nav-label">Artists</span>
+        <span class="nav-count" id="navArtistsCount"></span>
+      </button>
+      <button type="button" class="nav-item" data-view="library">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+        <span class="nav-label">Library</span>
+        <span class="nav-count" id="navLibraryCount"></span>
+      </button>
+      <button type="button" class="nav-item" data-view="notifications" id="notificationsTab">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+        <span class="nav-label">New releases</span>
+        <span class="nav-count" id="navUnreadCount"></span>
+      </button>
+      <button type="button" class="nav-item" data-view="lookup">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+        <span class="nav-label">Lookup</span>
+      </button>
+      <button type="button" class="nav-item" data-view="settings">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span class="nav-label">Settings</span>
+      </button>
     </nav>
-    <span class="spring"></span>
-    <span id="syncControls"></span>
-  </header>
-  <div class="note" id="note"></div>
 
-  <!-- ===== artists: the tracked collection, front and center ===== -->
-  <div id="artistsView">
-    <div class="controls">
-      <input type="search" id="artistFilter" placeholder="filter your artists…" autocomplete="off">
-      <button type="button" class="pill art-sort" data-s="missing">by missing</button>
-      <button type="button" class="pill art-sort on" data-s="name">by name</button>
-    </div>
-    <div class="sectionhead"><h2>Missing</h2><span class="agg" id="gapsAgg"></span></div>
-    <div id="gapsList"></div>
-    <div id="completeSection" class="hidden">
-      <div class="sectionhead"><h2>Complete</h2><span class="agg" id="completeAgg"></span></div>
-      <div id="completeList"></div>
-    </div>
-  </div>
-
-  <!-- ===== library: everything owned ===== -->
-  <div id="libraryView" class="hidden">
-    <div class="controls">
-      <input type="search" id="libFilter" placeholder="filter artist or title…" autocomplete="off">
-      <button type="button" class="pill lib-type on" data-t="Album">albums</button>
-      <button type="button" class="pill lib-type on" data-t="EP">eps</button>
-      <button type="button" class="pill lib-type" data-t="other">other</button>
-      <button type="button" class="pill lib-sort on" data-s="artist">by artist</button>
-      <button type="button" class="pill lib-sort" data-s="year">by year</button>
-      <button type="button" class="pill lib-sort" data-s="title">by title</button>
-    </div>
-    <div class="sectionhead"><h2>Library</h2><span class="agg" id="libAgg"></span></div>
-    <div id="libList"></div>
-  </div>
-
-  <!-- ===== lookup: the only place MusicBrainz gets queried ===== -->
-  <div id="lookupView" class="hidden">
-    <form id="lookupForm" class="controls">
-      <input type="search" id="lookupQ" placeholder="search MusicBrainz for an artist…" autocomplete="off">
-      <button type="submit" class="pill">search</button>
-    </form>
-    <div id="lookupResults"></div>
-    <div class="hint">
-      This searches MusicBrainz, not your library. Opening a result fetches its
-      discography and starts tracking the artist. Use it to follow artists you
-      don't have locally yet — your own collection lives under
-      <em>artists</em> and <em>library</em>.
-    </div>
-  </div>
-
-  <div id="notificationsView" class="hidden">
-    <div class="sectionhead"><h2>New releases</h2><button type="button" id="readNotifications">mark all read</button></div>
-    <p class="hint">New albums, EPs and singles from your tracked artists. Upcoming releases get a reminder on their release date when the exact day is known.</p>
-    <div class="filters">
-      <button type="button" class="pill notif-type on" data-t="Album">albums</button>
-      <button type="button" class="pill notif-type on" data-t="EP">eps</button>
-      <button type="button" class="pill notif-type on" data-t="Single">singles</button>
-    </div>
-    <div id="notificationsList"></div>
-    <p class="hint">Showing the latest 200 notifications. Configure automatic dump downloads in <a href="#settings">settings</a>.</p>
-  </div>
-
-  <div id="settingsView" class="hidden">
-    <div class="filters">
-      <button type="button" class="pill set-tab on" data-tab="library">library</button>
-      <button type="button" class="pill set-tab" data-tab="musicbrainz">musicbrainz</button>
-      <button type="button" class="pill set-tab" data-tab="push">push</button>
-      <button type="button" class="pill set-tab" data-tab="account">account</button>
-      <button type="button" class="pill set-tab" data-tab="about">about</button>
-    </div>
-
-    <section id="tab-library" class="settab">
-      <form id="sourcesForm" autocomplete="off">
-        <div class="sectionhead"><h2>Sources</h2><span class="agg" id="sourcesAgg"></span></div>
-        <div class="srow" data-source="mpd">
-          <div class="line">
-            <label class="name"><input type="checkbox" name="enabled"> MPD</label>
-            <span class="where"></span>
-            <span class="state"></span>
-            <button type="button" class="edit">edit</button>
-          </div>
-          <div class="fields hidden">
-            <label class="field"><span>Address</span><input type="text" name="address" placeholder="localhost:6600 or a socket path"></label>
-            <label class="field"><span>Password</span><input type="password" name="password" autocomplete="new-password" data-1p-ignore data-lpignore="true" data-bwignore></label>
-            <div class="field"><span></span><div class="test"><button type="button" class="pill">test connection</button></div></div>
-          </div>
-          <div class="progress"></div>
-        </div>
-        <div class="srow" data-source="subsonic">
-          <div class="line">
-            <label class="name"><input type="checkbox" name="enabled"> Subsonic</label>
-            <span class="where"></span>
-            <span class="state"></span>
-            <button type="button" class="edit">edit</button>
-          </div>
-          <div class="fields hidden">
-            <label class="field"><span>URL</span><input type="url" name="url" placeholder="https://music.example.org"></label>
-            <label class="field"><span>User</span><input type="text" name="user" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore></label>
-            <label class="field"><span>Password</span><input type="password" name="password" autocomplete="new-password" data-1p-ignore data-lpignore="true" data-bwignore></label>
-            <div class="field"><span></span><div class="test"><button type="button" class="pill">test connection</button></div></div>
-          </div>
-          <div class="progress"></div>
-        </div>
-        <div class="srow" data-source="melody">
-          <div class="line">
-            <label class="name"><input type="checkbox" name="enabled"> melody</label>
-            <span class="where"></span>
-            <span class="state"></span>
-            <button type="button" class="edit">edit</button>
-          </div>
-          <div class="fields hidden">
-            <label class="field"><span>Address</span><input type="text" name="address" placeholder="host:6603 or a socket path"></label>
-            <label class="field"><span>Password</span><input type="password" name="password" autocomplete="new-password" data-1p-ignore data-lpignore="true" data-bwignore></label>
-            <div class="field"><span></span><div class="test"><button type="button" class="pill">test connection</button></div></div>
-          </div>
-          <div class="progress"></div>
-        </div>
-        <div class="sectionhead"><h2>Discogs</h2></div>
-        <div class="srow" data-source="discogs">
-          <div class="line">
-            <span class="name">Token</span>
-            <span class="where" id="discogsWhere"></span>
-            <button type="button" class="edit">edit</button>
-          </div>
-          <div class="fields hidden">
-            <label class="field"><span>Token</span><input type="password" id="discogsToken" autocomplete="new-password" data-1p-ignore data-lpignore="true" data-bwignore></label>
-            <p class="hint">Optional second source for vinyl-only and obscure releases. Create a personal access token at <a href="https://www.discogs.com/settings/developers" target="_blank" rel="noopener">discogs.com/settings/developers</a>.</p>
-          </div>
-        </div>
-        <div class="sectionhead"><h2>Sync</h2><span class="agg" id="autoSyncAgg"></span></div>
-        <label class="field"><span>Automatically</span><select id="syncInterval">
-          <option value="0">off</option><option value="1">every hour</option><option value="6">every 6 hours</option>
-          <option value="12">every 12 hours</option><option value="24">every day</option></select></label>
-        <div class="progress" id="autoSyncError"></div>
-        <div class="savebar"><button type="submit" class="pill" id="saveSources" disabled>save</button><span class="note" id="sourcesMessage" role="status"></span></div>
-      </form>
-      <p class="hint">Automatic syncs work like <i>sync library</i> with <i>only new</i> checked: artists dropwatch already knows are checked against the database, new ones are looked up.</p>
-      <p class="hint">Subsonic covers Navidrome, gonic, Airsonic and friends. A sync reads every enabled source; an album owned in any of them counts as owned. Saved passwords are never shown: leave a field empty to keep one.</p>
-    </section>
-
-    <section id="tab-musicbrainz" class="settab hidden">
-      <div class="sectionhead"><h2>Data</h2></div>
-      <div class="srow">
-        <div class="line"><span class="name">Release groups</span><span class="where" id="rgWhere"></span><button type="button" id="checkDump">check now</button></div>
-        <div class="progress" id="rgProgress"></div>
+    <div class="rail-meter hidden" id="railMeter">
+      <div class="rail-meter-top">
+        <span>Collection</span>
+        <strong id="railPct">0%</strong>
       </div>
-      <div class="srow">
-        <div class="line"><span class="name">Release titles</span><span class="where" id="relWhere"></span><button type="button" id="checkReleases">download now</button></div>
-        <div class="progress" id="relProgress"></div>
+      <div class="rail-meter-track"><i id="railBar" style="width:0%"></i></div>
+      <div class="rail-meter-sub">
+        <span id="railOwned"></span>
+        <span class="miss" id="railMissing"></span>
+      </div>
+    </div>
+
+    <div class="rail-foot">
+      <div id="syncControls"></div>
+      <div class="rail-meta">
+        <span id="railVersion"></span>
+        <button type="button" class="theme-switch" id="themeToggle"></button>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="content">
+      <div id="noteBanner" class="status-strip hidden" role="status">
+        <span class="msg" id="note"></span>
+        <button type="button" class="dismiss" id="dismissNote">dismiss</button>
       </div>
 
-      <form id="scheduleForm">
-        <div class="sectionhead"><h2>Schedule</h2><span class="agg" id="nextRun"></span></div>
-        <label class="field"><span>Automatic</span><span><input type="checkbox" id="dumpEnabled"> download new dumps</span></label>
-        <div class="field"><span>Days</span><div class="days" id="dumpDays"><button type="button" class="pill on" data-d="1">Mon</button><button type="button" class="pill on" data-d="2">Tue</button><button type="button" class="pill on" data-d="3">Wed</button><button type="button" class="pill on" data-d="4">Thu</button><button type="button" class="pill on" data-d="5">Fri</button><button type="button" class="pill on" data-d="6">Sat</button><button type="button" class="pill on" data-d="0">Sun</button></div></div>
-        <label class="field"><span>Time</span><input type="time" id="dumpTime" required></label>
-        <label class="field"><span>Timezone</span><input type="text" id="dumpTimezone" list="timezones" placeholder="Europe/Berlin" required></label>
-        <datalist id="timezones"><option value="Local">Server timezone</option><option value="UTC"></option></datalist>
-        <label class="field"><span>Release titles</span><span><input type="checkbox" id="releaseEnabled"> also, at most every
-          <select id="releaseInterval"><option value="7">week</option><option value="14">two weeks</option><option value="30">month</option><option value="90">three months</option></select></span></label>
-        <div class="savebar"><button type="submit" class="pill" id="saveSchedule" disabled>save</button><span class="note" id="dumpMessage" role="status"></span></div>
-      </form>
-
-      <details class="hint">
-        <summary>How this works</summary>
-        <p><b>Release groups</b> (about 1 GB) list every album, EP and single. Each check updates your artists' discographies and raises notifications for new and upcoming releases; a new artist's first check announces its releases from the last 30 days. The latest dump is kept, so syncs can recognize new artists without asking MusicBrainz. MusicBrainz publishes on Wednesdays and Saturdays, so the following mornings are good check days. Versions already processed aren't downloaded again.</p>
-        <p><b>Release titles</b> (about 21 GB) list every edition of every album. They let albums tagged with a release ID (Subsonic, melody) and reissue-titled rips match exactly. The download streams through without being stored; only titles for albums already in dropwatch are kept.</p>
-        <p>Dropwatch must be running at the scheduled time; a missed check runs once on the next start, and a failed one retries at the next scheduled time. Use a named timezone such as Europe/Berlin to follow daylight saving time; “Local” is the server's timezone.</p>
-      </details>
-    </section>
-
-    <section id="tab-push" class="settab hidden">
-      <form id="ntfyForm" autocomplete="off">
-        <div class="sectionhead"><h2>ntfy</h2><span class="agg" id="ntfyAgg"></span></div>
-        <label class="field"><span>Push</span><span><input type="checkbox" id="ntfyEnabled"> send new releases to ntfy</span></label>
-        <label class="field"><span>Server</span><input type="url" id="ntfyServer" placeholder="https://ntfy.sh"></label>
-        <label class="field"><span>Topic</span><input type="text" id="ntfyTopic" placeholder="a name that's hard to guess"></label>
-        <label class="field"><span>Access token</span><input type="password" id="ntfyToken" autocomplete="new-password" data-1p-ignore data-lpignore="true" data-bwignore></label>
-        <label class="field"><span>User</span><input type="text" id="ntfyUser" placeholder="or log in with user and password" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore></label>
-        <label class="field"><span>Password</span><input type="password" id="ntfyPassword" autocomplete="new-password" data-1p-ignore data-lpignore="true" data-bwignore></label>
-        <div class="field"><span>Types</span><div class="days" id="ntfyTypes"><button type="button" class="pill on" data-t="Album">albums</button><button type="button" class="pill on" data-t="EP">eps</button><button type="button" class="pill" data-t="Single">singles</button></div></div>
-        <label class="field"><span>Link to</span><input type="url" id="ntfyLink" placeholder="https://dropwatch.example (optional)"></label>
-        <div class="savebar">
-          <button type="submit" class="pill" id="saveNtfy" disabled>save</button>
-          <button type="button" id="testNtfy">send test</button>
-          <span class="note" id="ntfyMessage" role="status"></span>
+      <!-- ===== artists ===== -->
+      <div id="artistsView">
+        <div class="page-head">
+          <h1>Artists</h1>
+          <span class="summary" id="artistsSummary"></span>
         </div>
-      </form>
-      <p class="hint">Subscribe to the topic in the ntfy app. New releases are pushed when a dump check finds them, release-day reminders at midnight; up to five come one by one, more as one summary. Releases you own or ignore are skipped. Turning this on doesn't send notifications you already have.</p>
-      <p class="hint">Anyone who knows a topic name on ntfy.sh can read it, so pick one that's hard to guess, or use your own server with an access token. With “Link to” set, tapping a push opens the release in dropwatch.</p>
-    </section>
+        <div class="bar">
+          <div class="search-field">
+            <svg class="ico s-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+            <input type="search" id="artistFilter" placeholder="Filter tracked artists…" autocomplete="off">
+            <span class="kbd">/</span>
+          </div>
+          <div class="tab-group">
+            <span class="tab-label">Sort</span>
+            <div class="tab-track">
+              <button type="button" class="tab art-sort on" data-s="name">Name</button>
+              <button type="button" class="tab art-sort" data-s="missing">Missing</button>
+            </div>
+          </div>
+        </div>
 
-    <section id="tab-account" class="settab hidden">
-      <div class="sectionhead"><h2>Account</h2></div>
-      <div class="srow">
-        <div class="line"><span class="name">Password</span><span class="where"></span><button type="button" class="edit" id="pwEdit">change</button></div>
-        <form id="passwordForm" class="fields hidden">
-          <label class="field"><span>Current</span><input type="password" id="pwCurrent" autocomplete="current-password" required></label>
-          <label class="field"><span>New</span><input type="password" id="pwNew" autocomplete="new-password" minlength="8" required></label>
-          <div class="field"><span></span><div><button type="submit" class="pill on">change password</button></div></div>
+        <div id="missingSection">
+          <div class="section-head accent" id="gapsHead"><h2>Missing</h2><span class="agg" id="gapsAgg"></span></div>
+          <div id="gapsList"></div>
+        </div>
+
+        <div id="completeSection" class="hidden">
+          <div class="section-head"><h2>Complete</h2><span class="agg" id="completeAgg"></span></div>
+          <div id="completeList"></div>
+        </div>
+      </div>
+
+      <!-- ===== library ===== -->
+      <div id="libraryView" class="hidden">
+        <div class="page-head">
+          <h1>Library</h1>
+          <span class="summary" id="libAgg"></span>
+        </div>
+        <div class="bar">
+          <div class="search-field">
+            <svg class="ico s-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+            <input type="search" id="libFilter" placeholder="Filter artist or title…" autocomplete="off">
+            <span class="kbd">/</span>
+          </div>
+          <div class="tab-group">
+            <button type="button" class="toggle lib-type on" data-t="Album">Albums</button>
+            <button type="button" class="toggle lib-type on" data-t="EP">EPs</button>
+            <button type="button" class="toggle lib-type" data-t="other">Other</button>
+          </div>
+          <div class="tab-track">
+            <button type="button" class="tab lib-sort on" data-s="artist">Artist</button>
+            <button type="button" class="tab lib-sort" data-s="year">Year</button>
+            <button type="button" class="tab lib-sort" data-s="title">Title</button>
+          </div>
+        </div>
+        <div id="libList"></div>
+      </div>
+
+      <!-- ===== lookup ===== -->
+      <div id="lookupView" class="hidden">
+        <div class="page-head">
+          <h1>Lookup</h1>
+          <span class="summary">MusicBrainz</span>
+        </div>
+        <p class="page-sub">Search MusicBrainz to follow artists you don't have locally yet. Opening a result fetches its discography and starts tracking the artist.</p>
+        <form id="lookupForm" class="bar">
+          <div class="search-field">
+            <svg class="ico s-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+            <input type="search" id="lookupQ" placeholder="Search MusicBrainz for an artist…" autocomplete="off">
+            <span class="kbd">/</span>
+          </div>
+          <button type="submit" class="btn solid">Search</button>
         </form>
+        <div id="lookupResults"></div>
       </div>
-      <div class="srow">
-        <div class="line"><span class="name">API token</span><span class="where" id="tokenWhere"></span><button type="button" id="revokeToken" class="hidden">revoke</button><button type="button" id="newToken">create</button></div>
-        <div class="fields" id="tokenBox"></div>
-      </div>
-      <div class="srow">
-        <div class="line"><span class="name">Feed token</span><span class="where" id="feedTokenWhere"></span><button type="button" id="revokeFeedToken" class="hidden">revoke</button><button type="button" id="newFeedToken">create</button></div>
-        <div class="fields" id="feedTokenBox"></div>
-      </div>
-      <div class="srow">
-        <div class="line"><span class="name">Session</span><span class="where">this browser</span><button type="button" id="logout">log out</button></div>
-      </div>
-      <p class="note" id="accountMessage" role="status"></p>
-      <p class="hint">An API token lets scripts and media players use the API: send it as <code>Authorization: Bearer &lt;token&gt;</code>. A feed token can only read new releases (<code>GET /api/notifications</code>), for start pages and widgets. Each is shown once; creating a new one replaces the old. Changing the password logs out other browsers.</p>
-    </section>
 
-    <section id="tab-about" class="settab hidden">
-      <div class="about">
-        <img src="icon-256.png" alt="" width="72" height="72">
-        <div>
-          <span class="wordmark">drop<b>watch</b></span>
-          <p class="hint">Tracks the artists in your music library and shows which of their albums you're missing, and what's new.</p>
+      <!-- ===== new releases (notifications) ===== -->
+      <div id="notificationsView" class="hidden">
+        <div class="page-head">
+          <h1>New releases</h1>
+          <button type="button" class="btn sm" id="readNotifications" disabled>Mark all read</button>
         </div>
-      </div>
-      <div class="srow"><div class="line"><span class="name">Version</span><span class="where" id="aboutVersion"></span></div></div>
-      <div class="srow"><div class="line"><span class="name">Project</span><span class="where"><a href="https://github.com/carnager/dropwatch" target="_blank" rel="noopener">github.com/carnager/dropwatch</a></span></div></div>
-      <div class="srow"><div class="line"><span class="name">Releases</span><span class="where"><a href="https://github.com/carnager/dropwatch/releases" target="_blank" rel="noopener">changelog and downloads</a></span></div></div>
-      <div class="srow"><div class="line"><span class="name">License</span><span class="where"><a href="https://github.com/carnager/dropwatch/blob/main/LICENSE" target="_blank" rel="noopener">GNU GPL v3.0</a></span></div></div>
-      <div class="srow"><div class="line"><span class="name">Data</span><span class="where"><a href="https://musicbrainz.org" target="_blank" rel="noopener">MusicBrainz</a> · <a href="https://www.discogs.com" target="_blank" rel="noopener">Discogs</a></span></div></div>
-    </section>
-  </div>
+        <p class="page-sub">New albums, EPs and singles from your tracked artists. Upcoming releases get a reminder on their release date when the exact day is known.</p>
 
-  <!-- ===== artist detail ===== -->
-  <div id="artistView" class="hidden">
-    <div class="crumbs"><button id="back">← back</button></div>
-    <div class="artisthead">
-      <h2 id="artistName"></h2>
-      <span class="counts" id="artistCounts"></span>
+        <div class="bar">
+          <div class="tab-track" role="group" aria-label="Read filter">
+            <button type="button" class="tab notif-read on" data-r="unread">Unread<span class="n accent" id="notifUnreadChip"></span></button>
+            <button type="button" class="tab notif-read" data-r="all">All<span class="n" id="notifAllChip"></span></button>
+          </div>
+          <span class="spring"></span>
+          <div class="tab-group" role="group" aria-label="Release types">
+            <button type="button" class="toggle notif-type on" data-t="Album">Albums</button>
+            <button type="button" class="toggle notif-type on" data-t="EP">EPs</button>
+            <button type="button" class="toggle notif-type on" data-t="Single">Singles</button>
+            <button type="button" class="toggle notif-type on" data-t="Upcoming">Upcoming</button>
+          </div>
+        </div>
+
+        <div id="notificationsList"></div>
+        <p class="hint">Showing up to the latest 200 notifications. Configure automatic dump downloads in <a href="#settings/musicbrainz">settings</a>.</p>
+      </div>
+
+      <!-- ===== settings ===== -->
+      <div id="settingsView" class="hidden">
+        <div class="page-head">
+          <h1>Settings</h1>
+        </div>
+        <div class="bar">
+          <div class="tab-track" role="tablist">
+            <button type="button" class="tab set-tab on" data-tab="library">Library</button>
+            <button type="button" class="tab set-tab" data-tab="musicbrainz">MusicBrainz</button>
+            <button type="button" class="tab set-tab" data-tab="push">Push</button>
+            <button type="button" class="tab set-tab" data-tab="account">Account</button>
+            <button type="button" class="tab set-tab" data-tab="about">About</button>
+          </div>
+        </div>
+
+        <section id="tab-library" class="settab">
+          <form id="sourcesForm" autocomplete="off">
+            <div class="section-head"><h2>Sources</h2><span class="agg" id="sourcesAgg"></span></div>
+            <div class="ledger">
+              <div class="srow" data-source="mpd">
+                <div class="line">
+                  <label class="name"><input type="checkbox" name="enabled"> MPD</label>
+                  <span class="where"></span>
+                  <span class="state"></span>
+                  <button type="button" class="btn xs edit">Edit</button>
+                </div>
+                <div class="fields hidden">
+                  <label class="field"><span>Address</span><div class="field-control"><input type="text" name="address" placeholder="localhost:6600 or a socket path"></div></label>
+                  <label class="field"><span>Password</span><div class="field-control"><input type="password" name="password" autocomplete="new-password" data-1p-ignore data-lpignore="true" data-bwignore></div></label>
+                  <div class="field"><span></span><div class="test"><button type="button" class="btn sm">Test connection</button></div></div>
+                </div>
+                <div class="progress"></div>
+              </div>
+              <div class="srow" data-source="subsonic">
+                <div class="line">
+                  <label class="name"><input type="checkbox" name="enabled"> Subsonic</label>
+                  <span class="where"></span>
+                  <span class="state"></span>
+                  <button type="button" class="btn xs edit">Edit</button>
+                </div>
+                <div class="fields hidden">
+                  <label class="field"><span>URL</span><div class="field-control"><input type="url" name="url" placeholder="https://music.example.org"></div></label>
+                  <label class="field"><span>User</span><div class="field-control"><input type="text" name="user" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore></div></label>
+                  <label class="field"><span>Password</span><div class="field-control"><input type="password" name="password" autocomplete="new-password" data-1p-ignore data-lpignore="true" data-bwignore></div></label>
+                  <div class="field"><span></span><div class="test"><button type="button" class="btn sm">Test connection</button></div></div>
+                </div>
+                <div class="progress"></div>
+              </div>
+              <div class="srow" data-source="melody">
+                <div class="line">
+                  <label class="name"><input type="checkbox" name="enabled"> melody</label>
+                  <span class="where"></span>
+                  <span class="state"></span>
+                  <button type="button" class="btn xs edit">Edit</button>
+                </div>
+                <div class="fields hidden">
+                  <label class="field"><span>Address</span><div class="field-control"><input type="text" name="address" placeholder="host:6603 or a socket path"></div></label>
+                  <label class="field"><span>Password</span><div class="field-control"><input type="password" name="password" autocomplete="new-password" data-1p-ignore data-lpignore="true" data-bwignore></div></label>
+                  <div class="field"><span></span><div class="test"><button type="button" class="btn sm">Test connection</button></div></div>
+                </div>
+                <div class="progress"></div>
+              </div>
+            </div>
+
+            <div class="section-head"><h2>Discogs</h2></div>
+            <div class="ledger">
+              <div class="srow" data-source="discogs">
+                <div class="line">
+                  <span class="name">Personal token</span>
+                  <span class="where" id="discogsWhere"></span>
+                  <button type="button" class="btn xs edit">Edit</button>
+                </div>
+                <div class="fields hidden">
+                  <label class="field"><span>Token</span><div class="field-control"><input type="password" id="discogsToken" autocomplete="new-password" data-1p-ignore data-lpignore="true" data-bwignore></div></label>
+                  <p class="hint">Optional second source for vinyl-only and obscure releases. Create a personal access token at <a href="https://www.discogs.com/settings/developers" target="_blank" rel="noopener">discogs.com/settings/developers</a>.</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="section-head"><h2>Automatic sync</h2><span class="agg" id="autoSyncAgg"></span></div>
+            <div class="ledger ledger-pad">
+              <label class="field"><span>Schedule</span><select id="syncInterval">
+                <option value="0">Off</option><option value="1">Every hour</option><option value="6">Every 6 hours</option>
+                <option value="12">Every 12 hours</option><option value="24">Every day</option></select></label>
+              <div class="progress" id="autoSyncError"></div>
+            </div>
+
+            <div class="savebar"><button type="submit" class="btn solid sm" id="saveSources" disabled>Save changes</button><span class="note-inline" id="sourcesMessage" role="status"></span></div>
+          </form>
+          <p class="hint">Automatic syncs work like <em>Sync library</em> with <em>only new</em> checked: everything runs locally against your database and kept MusicBrainz dump.</p>
+          <p class="hint">Subsonic covers Navidrome, gonic, Airsonic and friends. A sync reads every enabled source; an album owned in any of them counts as owned. Saved passwords are never shown: leave a field empty to keep one.</p>
+        </section>
+
+        <section id="tab-musicbrainz" class="settab hidden">
+          <div class="section-head"><h2>Data dumps</h2></div>
+          <div class="ledger">
+            <div class="srow">
+              <div class="line"><span class="name">Release groups</span><span class="where" id="rgWhere"></span><button type="button" class="btn sm" id="checkDump">Check now</button></div>
+              <div class="progress" id="rgProgress"></div>
+            </div>
+            <div class="srow">
+              <div class="line"><span class="name">Release titles</span><span class="where" id="relWhere"></span><button type="button" class="btn sm" id="checkReleases">Download now</button></div>
+              <div class="progress" id="relProgress"></div>
+            </div>
+          </div>
+
+          <form id="scheduleForm">
+            <div class="section-head"><h2>Schedule</h2><span class="agg" id="nextRun"></span></div>
+            <div class="ledger ledger-pad">
+              <label class="field"><span>Automatic</span><span><input type="checkbox" id="dumpEnabled"> download new dumps</span></label>
+              <div class="field"><span>Days</span><div class="days" id="dumpDays"><button type="button" class="toggle on" data-d="1">Mon</button><button type="button" class="toggle on" data-d="2">Tue</button><button type="button" class="toggle on" data-d="3">Wed</button><button type="button" class="toggle on" data-d="4">Thu</button><button type="button" class="toggle on" data-d="5">Fri</button><button type="button" class="toggle on" data-d="6">Sat</button><button type="button" class="toggle on" data-d="0">Sun</button></div></div>
+              <label class="field"><span>Time</span><input type="time" id="dumpTime" required></label>
+              <label class="field"><span>Timezone</span><input type="text" id="dumpTimezone" list="timezones" placeholder="Europe/Berlin" required></label>
+              <datalist id="timezones"><option value="Local">Server timezone</option><option value="UTC"></option></datalist>
+              <label class="field"><span>Release titles</span><span><input type="checkbox" id="releaseEnabled"> also, at most every
+                <select id="releaseInterval"><option value="7">week</option><option value="14">two weeks</option><option value="30">month</option><option value="90">three months</option></select></span></label>
+            </div>
+            <div class="savebar"><button type="submit" class="btn solid sm" id="saveSchedule" disabled>Save schedule</button><span class="note-inline" id="dumpMessage" role="status"></span></div>
+          </form>
+
+          <details class="hint">
+            <summary>How MusicBrainz dumps work</summary>
+            <p><strong>Release groups</strong> (about 1 GB) list every album, EP and single. Each check updates your artists' discographies and raises notifications for new and upcoming releases; a new artist's first check announces its releases from the last 30 days. MusicBrainz publishes on Wednesdays and Saturdays, so the following mornings are good check days.</p>
+            <p><strong>Release titles</strong> (about 21 GB) list every edition of every album. They let albums tagged with a release ID (Subsonic, melody) and reissue-titled rips match exactly. The download streams through without being stored.</p>
+            <p>Dropwatch must be running at the scheduled time; a missed check runs once on the next start, and a failed one retries at the next scheduled time. Use a named timezone such as Europe/Berlin to follow daylight saving time; “Local” is the server's timezone.</p>
+          </details>
+        </section>
+
+        <section id="tab-push" class="settab hidden">
+          <form id="ntfyForm" autocomplete="off">
+            <div class="section-head"><h2>ntfy</h2><span class="agg" id="ntfyAgg"></span></div>
+            <div class="ledger ledger-pad">
+              <label class="field"><span>Push</span><span><input type="checkbox" id="ntfyEnabled"> send new releases to ntfy</span></label>
+              <label class="field"><span>Server</span><div class="field-control"><input type="url" id="ntfyServer" placeholder="https://ntfy.sh"></div></label>
+              <label class="field"><span>Topic</span><div class="field-control"><input type="text" id="ntfyTopic" placeholder="a name that's hard to guess"></div></label>
+              <label class="field"><span>Access token</span><div class="field-control"><input type="password" id="ntfyToken" autocomplete="new-password" data-1p-ignore data-lpignore="true" data-bwignore></div></label>
+              <label class="field"><span>User</span><div class="field-control"><input type="text" id="ntfyUser" placeholder="or log in with user and password" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore></div></label>
+              <label class="field"><span>Password</span><div class="field-control"><input type="password" id="ntfyPassword" autocomplete="new-password" data-1p-ignore data-lpignore="true" data-bwignore></div></label>
+              <div class="field"><span>Types</span><div class="days" id="ntfyTypes"><button type="button" class="toggle on" data-t="Album">Albums</button><button type="button" class="toggle on" data-t="EP">EPs</button><button type="button" class="toggle" data-t="Single">Singles</button><button type="button" class="toggle on" data-t="Upcoming">Upcoming</button></div></div>
+              <label class="field"><span>Link to</span><div class="field-control"><input type="url" id="ntfyLink" placeholder="https://dropwatch.example (optional)"></div></label>
+            </div>
+            <div class="savebar">
+              <button type="submit" class="btn solid sm" id="saveNtfy" disabled>Save</button>
+              <button type="button" class="btn sm" id="testNtfy">Send test</button>
+              <span class="note-inline" id="ntfyMessage" role="status"></span>
+            </div>
+          </form>
+          <p class="hint">Subscribe to the topic in the ntfy app. New releases are pushed when a dump check finds them, release-day reminders at midnight; up to five come one by one, more as one summary. Releases you own or ignore are skipped.</p>
+          <p class="hint">Anyone who knows a topic name on ntfy.sh can read it, so pick one that's hard to guess, or use your own server with an access token. With “Link to” set, tapping a push opens the release in dropwatch.</p>
+        </section>
+
+        <section id="tab-account" class="settab hidden">
+          <div class="section-head"><h2>Account</h2></div>
+          <div class="ledger">
+            <div class="srow">
+              <div class="line"><span class="name">Password</span><span class="where">••••••••</span><button type="button" class="btn xs edit" id="pwEdit">Change</button></div>
+              <form id="passwordForm" class="fields hidden">
+                <label class="field"><span>Current</span><div class="field-control"><input type="password" id="pwCurrent" autocomplete="current-password" required></div></label>
+                <label class="field"><span>New</span><div class="field-control"><input type="password" id="pwNew" autocomplete="new-password" minlength="8" required></div></label>
+                <div class="field"><span></span><div><button type="submit" class="btn solid sm">Change password</button></div></div>
+              </form>
+            </div>
+            <div class="srow">
+              <div class="line"><span class="name">API token</span><span class="where" id="tokenWhere"></span><button type="button" class="btn xs hidden" id="revokeToken">Revoke</button><button type="button" class="btn xs" id="newToken">Create</button></div>
+              <div class="fields" id="tokenBox"></div>
+            </div>
+            <div class="srow">
+              <div class="line"><span class="name">Feed token</span><span class="where" id="feedTokenWhere"></span><button type="button" class="btn xs hidden" id="revokeFeedToken">Revoke</button><button type="button" class="btn xs" id="newFeedToken">Create</button></div>
+              <div class="fields" id="feedTokenBox"></div>
+            </div>
+            <div class="srow">
+              <div class="line"><span class="name">Session</span><span class="where">This browser</span><button type="button" class="btn xs" id="logout">Log out</button></div>
+            </div>
+          </div>
+          <p class="note-inline" id="accountMessage" role="status" style="margin-top:.75rem"></p>
+          <p class="hint">An API token lets scripts and media players use the API: send it as <code>Authorization: Bearer &lt;token&gt;</code>. A feed token can only read new releases (<code>GET /api/notifications</code>), for start pages and widgets. Each is shown once; creating a new one replaces the old. Changing the password logs out other browsers.</p>
+        </section>
+
+        <section id="tab-about" class="settab hidden">
+          <div class="ledger">
+            <div class="about-head">
+              <img src="icon-256.png" alt="" width="58" height="58">
+              <div>
+                <span class="wordmark">drop<b>watch</b></span>
+                <p>Tracks the artists in your music library and shows which of their albums you're missing, and what's new.</p>
+              </div>
+            </div>
+            <div class="srow"><div class="line"><span class="name">Version</span><span class="where" id="aboutVersion"></span></div></div>
+            <div class="srow"><div class="line"><span class="name">Project</span><span class="where"><a href="https://github.com/carnager/dropwatch" target="_blank" rel="noopener">github.com/carnager/dropwatch</a></span></div></div>
+            <div class="srow"><div class="line"><span class="name">Releases</span><span class="where"><a href="https://github.com/carnager/dropwatch/releases" target="_blank" rel="noopener">changelog and downloads</a></span></div></div>
+            <div class="srow"><div class="line"><span class="name">License</span><span class="where"><a href="https://github.com/carnager/dropwatch/blob/main/LICENSE" target="_blank" rel="noopener">GNU GPL v3.0</a></span></div></div>
+            <div class="srow"><div class="line"><span class="name">Data</span><span class="where"><a href="https://musicbrainz.org" target="_blank" rel="noopener">MusicBrainz</a> · <a href="https://www.discogs.com" target="_blank" rel="noopener">Discogs</a></span></div></div>
+          </div>
+        </section>
+      </div>
+
+      <!-- ===== artist detail ===== -->
+      <div id="artistView" class="hidden">
+        <div class="crumbs"><button type="button" class="link-btn" id="back">← Back</button></div>
+        <div class="artist-band">
+          <div class="artist-band-top">
+            <div>
+              <h1 id="artistName"></h1>
+              <div class="artist-band-meta" id="artistCounts"></div>
+            </div>
+            <div class="artist-actions">
+              <button type="button" class="btn sm hidden" id="syncThis">Sync artist</button>
+              <button type="button" class="btn sm" id="refresh">Refresh sources</button>
+              <button type="button" class="btn sm" id="untrack">Untrack</button>
+            </div>
+          </div>
+          <div class="artist-bar"><i id="artistBar" style="width:0%"></i></div>
+        </div>
+        <div class="bar">
+          <div class="tab-group">
+            <button type="button" class="toggle" data-f="missing">Missing only</button>
+            <button type="button" class="toggle" data-f="variants">Variants</button>
+          </div>
+        </div>
+        <div class="status-strip hidden" id="status"><span class="msg" id="statusMsg"></span></div>
+        <div id="releases"></div>
+      </div>
     </div>
-    <div class="filters">
-      <button type="button" class="pill" data-f="missing">missing only</button>
-      <button type="button" class="pill" data-f="variants">variants</button>
-      <span class="spring"></span>
-      <button type="button" id="syncThis" class="hidden">sync this artist</button>
-      <button type="button" id="refresh">refresh sources</button>
-      <button type="button" id="untrack">untrack</button>
-    </div>
-    <div class="note hidden" id="status"></div>
-    <div id="releases"></div>
-  </div>
-  </div>
+  </main>
 </div>
 
 <script>
 const $ = (id) => document.getElementById(id);
 
-// View preferences (sorts, filter toggles) are remembered per browser.
 function loadPref(key, fallback) {
   try {
     const value = JSON.parse(localStorage.getItem("dropwatch." + key));
@@ -489,8 +1637,57 @@ function savePref(key, value) {
   try { localStorage.setItem("dropwatch." + key, JSON.stringify(value)); } catch {}
 }
 
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+/* ---------- theme ---------- */
+
+function effectiveDark() {
+  const t = document.documentElement.dataset.theme;
+  if (t === "dark") return true;
+  if (t === "light") return false;
+  return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+}
+
+function updateThemeButton() {
+  const dark = effectiveDark();
+  const btn = $("themeToggle");
+  btn.textContent = dark ? "☀ Light" : "☾ Dark";
+  btn.title = dark ? "Switch to light theme" : "Switch to dark theme";
+}
+
+$("themeToggle").onclick = () => {
+  const next = effectiveDark() ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem("dropwatch.theme", next); } catch {}
+  updateThemeButton();
+};
+if (window.matchMedia) {
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", updateThemeButton);
+}
+updateThemeButton();
+
+/* ---------- status strip ---------- */
+
+function setNote(text) {
+  const banner = $("noteBanner");
+  if (!text) {
+    banner.classList.add("hidden");
+    $("note").textContent = "";
+    return;
+  }
+  $("note").textContent = text;
+  banner.classList.remove("hidden");
+}
+$("dismissNote").onclick = () => setNote("");
+
+/* ---------- api ---------- */
+
 async function api(path, opts = {}) {
-  // The header marks requests as the app's own (the server's CSRF check).
   const res = await fetch(path, { ...opts, headers: { "X-Dropwatch": "1", ...(opts.headers || {}) } });
   const body = await res.json();
   if (res.status === 401 && !path.startsWith("/api/auth")) {
@@ -511,7 +1708,7 @@ let authSetup = false;
 function showAuth(setup) {
   authSetup = setup;
   $("app").classList.add("hidden");
-  $("authView").classList.remove("hidden");
+  $("authShell").classList.remove("hidden");
   $("authTitle").textContent = setup ? "Set a password" : "Log in";
   $("authHint").textContent = setup
     ? "Welcome. Choose the password that protects this dropwatch; it needs at least 8 characters."
@@ -519,7 +1716,7 @@ function showAuth(setup) {
   $("authConfirm").classList.toggle("hidden", !setup);
   $("authConfirm").required = setup;
   $("authPassword").autocomplete = setup ? "new-password" : "current-password";
-  $("authSubmit").textContent = setup ? "set password" : "log in";
+  $("authSubmit").textContent = setup ? "Set password" : "Log in";
   $("authPassword").focus();
 }
 
@@ -535,7 +1732,7 @@ $("authView").onsubmit = async e => {
     await api(authSetup ? "/api/auth/setup" : "/api/auth/login", jsonBody("POST", { password }));
     $("authPassword").value = $("authConfirm").value = "";
     $("authMessage").textContent = "";
-    $("authView").classList.add("hidden");
+    $("authShell").classList.add("hidden");
     startApp(authSetup);
   } catch (err) {
     $("authMessage").textContent = err.message;
@@ -544,32 +1741,24 @@ $("authView").onsubmit = async e => {
   }
 };
 
-function el(tag, cls, text) {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text !== undefined) e.textContent = text;
-  return e;
-}
-
 /* ---------- view switching ---------- */
 
 const VIEWS = ["artists", "library", "lookup", "notifications", "settings"];
+const VIEW_LABELS = { artists: "Artists", library: "Library", lookup: "Lookup", notifications: "New releases", settings: "Settings" };
 let currentView = "artists";
-let lastListView = "artists"; // where "back" from an artist page returns to
+let lastListView = "artists";
 
-// Views live in the URL hash (#artists, #library, #lookup, #artist/<mbid>),
-// so browser back/forward work and artist pages are bookmarkable. All
-// navigation goes through the hash; render() reacts to hashchange.
 function render(name) {
   for (const v of VIEWS) $(v + "View").classList.toggle("hidden", v !== name);
   $("artistView").classList.toggle("hidden", name !== "artist");
-  document.querySelectorAll("nav .pill").forEach(p =>
+  document.querySelectorAll("nav.rail-nav .nav-item").forEach(p =>
     p.classList.toggle("on", p.dataset.view === name));
   currentView = name;
   if (name !== "artist") lastListView = name;
+  $("back").textContent = "← " + (VIEW_LABELS[lastListView] || "Artists");
 }
 
-function showView(name) { // navigate: creates a history entry via the hash
+function showView(name) {
   if (name === location.hash.slice(1)) route();
   else location.hash = name;
 }
@@ -597,18 +1786,22 @@ function route() {
 }
 window.addEventListener("hashchange", route);
 
-const artistNames = {}; // id → name hints so headers render before the fetch
+const artistNames = {};
 
-document.querySelectorAll("nav .pill").forEach(p => {
+document.querySelectorAll("nav.rail-nav .nav-item").forEach(p => {
   p.onclick = () => showView(p.dataset.view);
 });
 
-// "/" focuses the active view's input
 document.addEventListener("keydown", (e) => {
-  if (e.key !== "/" || e.target.tagName === "INPUT") return;
-  e.preventDefault();
-  const input = { artists: "artistFilter", library: "libFilter", lookup: "lookupQ" }[currentView];
-  if (input) $(input).focus();
+  if (e.key === "/" && e.target.tagName !== "INPUT" && e.target.tagName !== "TEXTAREA") {
+    const input = { artists: "artistFilter", library: "libFilter", lookup: "lookupQ" }[currentView];
+    if (input) {
+      e.preventDefault();
+      $(input).focus();
+    }
+  } else if (e.key === "Escape" && e.target.tagName === "INPUT" && e.target.type === "search") {
+    e.target.blur();
+  }
 });
 
 /* ---------- artists view ---------- */
@@ -636,57 +1829,126 @@ async function loadArtists() {
   renderArtists();
 }
 
-function artistRow(a) {
-  const row = el("div", "row");
-  row.appendChild(el("span", "name", a.name));
-  if (a.disambiguation) row.appendChild(el("span", "dis", a.disambiguation));
-  row.appendChild(el("span", "spring"));
-  if (a.total !== undefined && a.total > 0) {
-    const bar = el("span", "bar");
+function artistRow(a, isLookup = false) {
+  const row = el("div", "arow" + (isLookup ? " lookup-row" : ""));
+  const ident = el("div", "ident");
+  ident.appendChild(el("span", "name", a.name));
+  if (a.disambiguation) ident.appendChild(el("span", "dis", a.disambiguation));
+  row.appendChild(ident);
+
+  if (isLookup) {
+    row.appendChild(el("span", "go", "Open →"));
+  } else if (a.total !== undefined && a.total > 0) {
+    const meter = el("span", "meter");
     const fill = el("i");
     fill.style.width = Math.round(100 * a.owned / a.total) + "%";
-    bar.appendChild(fill);
-    row.appendChild(bar);
+    meter.appendChild(fill);
+    row.appendChild(meter);
     row.appendChild(el("span", "frac", `${a.owned}/${a.total}`));
     row.appendChild(a.missing > 0
-      ? el("span", "gap", `${a.missing} missing`)
-      : el("span", "gap done", "complete"));
+      ? el("span", "stamp accent gap", `${a.missing} missing`)
+      : el("span", "stamp owned gap", "complete"));
+    row.appendChild(el("span", "chev", "›"));
+  } else {
+    row.append(el("span"), el("span"), el("span"), el("span", "chev", "›"));
   }
   row.onclick = () => openArtist(a);
   return row;
 }
 
+function artistsColHead() {
+  const head = el("div", "col-head artists-grid");
+  const c1 = el("span", "", "Artist");
+  const c2 = el("span", "hide-sm", "Coverage");
+  const c3 = el("span", "hide-sm", "Owned");
+  c3.style.textAlign = "right";
+  const c4 = el("span", "", "Status");
+  c4.style.textAlign = "right";
+  head.append(c1, c2, c3, c4, el("span"));
+  return head;
+}
+
 function renderArtists() {
   if (allArtists === null) return;
+  $("navArtistsCount").textContent = allArtists.length ? String(allArtists.length) : "";
+
+  const totalMissing = allArtists.reduce((n, a) => n + (a.missing || 0), 0);
+  const totalOwned = allArtists.reduce((n, a) => n + (a.owned || 0), 0);
+  const totalCanonical = allArtists.reduce((n, a) => n + (a.total || 0), 0);
+  const pct = totalCanonical > 0 ? Math.round(100 * totalOwned / totalCanonical) : 100;
+
+  // Rail collection meter
+  const meter = $("railMeter");
+  meter.classList.toggle("hidden", allArtists.length === 0);
+  if (allArtists.length > 0) {
+    $("railPct").textContent = `${pct}%`;
+    $("railBar").style.width = `${pct}%`;
+    $("railOwned").textContent = `${totalOwned.toLocaleString()} owned`;
+    $("railMissing").textContent = totalMissing > 0 ? `${totalMissing.toLocaleString()} missing` : "complete";
+  }
+
+  const summary = $("artistsSummary");
+  summary.replaceChildren();
+  if (allArtists.length > 0) {
+    if (totalMissing > 0) {
+      summary.append(el("strong", "", `${totalMissing.toLocaleString()} missing`), ` · ${totalOwned.toLocaleString()}/${totalCanonical.toLocaleString()} owned · ${pct}%`);
+    } else {
+      summary.textContent = `${allArtists.length.toLocaleString()} artists · complete`;
+    }
+  }
+
   const q = artistsState.filter;
   let rows = allArtists.filter(a =>
     !q || a.name.toLowerCase().includes(q) || (a.disambiguation || "").toLowerCase().includes(q));
   if (artistsState.sort === "name") {
     rows = rows.slice().sort((a, b) => (a.sortName || a.name).localeCompare(b.sortName || b.name));
-  } // "missing" keeps server order: most missing first
+  }
 
   const gaps = rows.filter(a => a.missing > 0);
   const complete = rows.filter(a => a.missing === 0);
 
   const gl = $("gapsList");
-  gl.innerHTML = "";
+  gl.replaceChildren();
+  const hideMissing = q && !gaps.length && complete.length > 0;
+  $("missingSection").classList.toggle("hidden", hideMissing);
+  $("gapsHead").classList.toggle("hidden", !allArtists.length || (q && !gaps.length && !complete.length));
+
   if (!allArtists.length) {
-    gl.appendChild(el("div", "empty", "Nothing tracked yet. Set up your library in settings, download the MusicBrainz data there, then press “sync library”. Or add single artists via lookup."));
+    const box = el("div", "empty-box");
+    box.append(el("strong", "", "Nothing tracked yet. "), "Set up your library in settings, download the MusicBrainz dump, then press Sync library — or add single artists via Lookup.");
+    const actions = el("div", "actions");
+    const sBtn = el("button", "btn solid sm", "Open settings");
+    sBtn.onclick = () => showView("settings/library");
+    const lBtn = el("button", "btn sm", "Lookup an artist");
+    lBtn.onclick = () => showView("lookup");
+    actions.append(sBtn, lBtn);
+    box.appendChild(actions);
+    gl.appendChild(box);
     $("gapsAgg").textContent = "";
-  } else if (!gaps.length) {
-    gl.appendChild(el("div", "empty", q ? "No matching artists with gaps." : "No gaps. Your collection is complete."));
+  } else if (!gaps.length && !hideMissing) {
+    const box = el("div", "empty-box");
+    box.append(q ? "No matching artists." : "No missing releases — your collection is complete.");
+    gl.appendChild(box);
     $("gapsAgg").textContent = "";
-  } else {
-    for (const a of gaps) gl.appendChild(artistRow(a));
+  } else if (gaps.length) {
+    const ledger = el("div", "ledger");
+    ledger.appendChild(artistsColHead());
+    for (const a of gaps) ledger.appendChild(artistRow(a));
+    gl.appendChild(ledger);
     const total = gaps.reduce((n, a) => n + a.missing, 0);
-    $("gapsAgg").textContent = `${total} releases across ${gaps.length} artists`;
+    $("gapsAgg").textContent = `${total.toLocaleString()} releases across ${gaps.length} artists`;
   }
 
   $("completeSection").classList.toggle("hidden", !complete.length);
   $("completeAgg").textContent = complete.length ? `${complete.length} artists` : "";
   const cl = $("completeList");
-  cl.innerHTML = "";
-  for (const a of complete) cl.appendChild(artistRow(a));
+  cl.replaceChildren();
+  if (complete.length) {
+    const ledger = el("div", "ledger");
+    ledger.appendChild(artistsColHead());
+    for (const a of complete) ledger.appendChild(artistRow(a));
+    cl.appendChild(ledger);
+  }
 }
 
 /* ---------- library view ---------- */
@@ -728,8 +1990,9 @@ async function loadLibrary() {
 
 function renderLibrary() {
   if (library === null) return;
+  $("navLibraryCount").textContent = library.length ? String(library.length) : "";
   const box = $("libList");
-  box.innerHTML = "";
+  box.replaceChildren();
   const q = libState.filter;
   let rows = library.filter(e => {
     const t = e.primaryType === "Album" || e.primaryType === "EP" ? e.primaryType : "other";
@@ -740,47 +2003,55 @@ function renderLibrary() {
   const date = e => e.firstReleaseDate || "0000";
   if (libState.sort === "year") rows.sort((a, b) => date(b).localeCompare(date(a)));
   else if (libState.sort === "title") rows.sort((a, b) => a.title.localeCompare(b.title));
-  // "artist" keeps server order: sort_name, then release date
 
-  $("libAgg").textContent = `${rows.length} of ${library.length} owned`;
+  $("libAgg").textContent = `${rows.length.toLocaleString()} of ${library.length.toLocaleString()} owned`;
   if (!rows.length) {
-    box.appendChild(el("div", "empty", library.length ? "Nothing matches the filter." : "Nothing owned yet — sync your player."));
+    box.appendChild(el("div", "empty-box", library.length ? "Nothing matches the filter." : "Nothing owned yet — sync your player."));
     return;
   }
+  const ledger = el("div", "ledger");
+  const head = el("div", "col-head lib-grid");
+  const hType = el("span", "hide-sm", "Type");
+  hType.style.textAlign = "right";
+  head.append(el("span", "", "Year"), el("span", "hide-sm", "Artist"), el("span", "", "Title"), hType);
+  ledger.appendChild(head);
+
   const cap = 1500;
   for (const e of rows.slice(0, cap)) {
-    const row = el("div", "rel owned");
-    row.appendChild(el("span", "year", (e.firstReleaseDate || "").slice(0, 4) || "—"));
+    const row = el("div", "lrow");
+    row.appendChild(el("span", "yr", (e.firstReleaseDate || "").slice(0, 4) || "—"));
     row.appendChild(el("span", "artist", e.artistName));
     row.appendChild(el("span", "title", e.title));
-    if (e.primaryType !== "Album") row.appendChild(el("span", "tag", e.primaryType));
-    row.appendChild(el("span", "spring"));
-    row.style.cursor = "pointer";
+    row.appendChild(el("span", "stamp kind", e.primaryType));
     row.onclick = () => openArtist({ id: e.artistId, name: e.artistName });
-    box.appendChild(row);
+    ledger.appendChild(row);
   }
+  box.appendChild(ledger);
   if (rows.length > cap) {
-    box.appendChild(el("div", "empty", `…and ${rows.length - cap} more — narrow the filter to see them.`));
+    box.appendChild(el("p", "hint", `…and ${(rows.length - cap).toLocaleString()} more — narrow the filter to see them.`));
   }
 }
 
-/* ---------- lookup view (MusicBrainz) ---------- */
+/* ---------- lookup view ---------- */
 
 $("lookupForm").onsubmit = async (e) => {
   e.preventDefault();
   const q = $("lookupQ").value.trim();
   if (!q) return;
   const box = $("lookupResults");
-  box.innerHTML = "";
-  box.appendChild(el("div", "empty", "Searching MusicBrainz…"));
+  box.replaceChildren(el("div", "empty-box", "Searching MusicBrainz…"));
   try {
     const { artists } = await api(`/api/search/artists?q=${encodeURIComponent(q)}`);
-    box.innerHTML = "";
-    if (!artists.length) box.appendChild(el("div", "empty", "No matches on MusicBrainz."));
-    for (const a of artists) box.appendChild(artistRow(a));
+    box.replaceChildren();
+    if (!artists.length) {
+      box.appendChild(el("div", "empty-box", "No matches on MusicBrainz."));
+      return;
+    }
+    const ledger = el("div", "ledger");
+    for (const a of artists) ledger.appendChild(artistRow(a, true));
+    box.appendChild(ledger);
   } catch (err) {
-    box.innerHTML = "";
-    box.appendChild(el("div", "empty", "Search failed: " + err.message));
+    box.replaceChildren(el("div", "empty-box", "Search failed: " + err.message));
   }
 };
 
@@ -790,7 +2061,7 @@ let currentArtist = null;
 let releases = [];
 const relFilters = { missing: false, variants: false, ...loadPref("releaseFilters", {}) };
 
-document.querySelectorAll("#artistView .filters .pill[data-f]").forEach(p => {
+document.querySelectorAll("#artistView .toggle[data-f]").forEach(p => {
   p.classList.toggle("on", !!relFilters[p.dataset.f]);
   p.onclick = () => {
     relFilters[p.dataset.f] = !relFilters[p.dataset.f];
@@ -800,56 +2071,66 @@ document.querySelectorAll("#artistView .filters .pill[data-f]").forEach(p => {
   };
 });
 
+function setArtistStatus(text) {
+  const box = $("status");
+  if (!text) {
+    box.classList.add("hidden");
+    $("statusMsg").textContent = "";
+    return;
+  }
+  $("statusMsg").textContent = text;
+  box.classList.remove("hidden");
+}
+
 function stateButton(r, label, state) {
-  const b = el("button", r.state === state ? "cur" : "", label);
+  const cur = r.state === state;
+  const cls = cur ? (state === "owned" ? "cur-owned" : "cur-ignored") : "";
+  const b = el("button", cls, label);
+  b.type = "button";
   b.onclick = async (e) => {
     e.stopPropagation();
     const next = r.state === state ? "" : state;
-    await api(`/api/releases/${encodeURIComponent(r.id)}/state`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ state: next }),
-    });
+    await api(`/api/releases/${encodeURIComponent(r.id)}/state`, jsonBody("PUT", { state: next }));
     r.state = next;
     r.missing = next === "";
-    library = null; // owned set changed; refetch on next library view
+    library = null;
     allArtists = null;
     renderReleases();
+    loadNotifications();
   };
   return b;
 }
 
 function releaseRow(r) {
-    const row = el("div", "rel " + (r.state || "missing"));
-    row.appendChild(el("span", "year", (r.firstReleaseDate || "").slice(0, 4) || "—"));
-    row.appendChild(el("span", "title", r.title));
-    if (r.primaryType !== "Album") row.appendChild(el("span", "tag", r.primaryType));
-    for (const t of r.secondaryTypes || []) row.appendChild(el("span", "tag", t));
-    row.appendChild(el("span", "spring"));
-    row.appendChild(el("span", "src",
-      (r.sources || []).map(s => s === "musicbrainz" ? "mb" : "dc").join(" ")));
-    const st = el("span", "st");
-    st.appendChild(stateButton(r, "owned", "owned"));
-    st.appendChild(stateButton(r, "ignore", "ignored"));
-    row.appendChild(st);
-    return row;
+  const stateClass = r.state || "missing";
+  const row = el("div", "rrow " + stateClass);
+  row.appendChild(el("span", "mark", stateClass === "owned" ? "✓" : (stateClass === "ignored" ? "–" : "•")));
+  row.appendChild(el("span", "yr", (r.firstReleaseDate || "").slice(0, 4) || "—"));
+  const rtitle = el("span", "rtitle");
+  rtitle.appendChild(el("span", "title", r.title));
+  if (r.primaryType !== "Album") rtitle.appendChild(el("span", "stamp", r.primaryType));
+  for (const t of r.secondaryTypes || []) rtitle.appendChild(el("span", "stamp", t));
+  row.appendChild(rtitle);
+  row.appendChild(el("span", "src",
+    (r.sources || []).map(s => s === "musicbrainz" ? "mb" : "dc").join(" · ")));
+  const st = el("span", "st");
+  st.appendChild(stateButton(r, "Owned", "owned"));
+  st.appendChild(stateButton(r, "Ignore", "ignored"));
+  row.appendChild(st);
+  return row;
 }
 
-// The artist page is sectioned: canonical albums, EPs, then variants (live,
-// compilations, singles, remixes). Owning something always shows it — owned
-// variants appear even with the variants toggle off; the toggle only reveals
-// the unowned rest. "missing only" hides owned/ignored canonical entries.
 function renderReleases() {
   const box = $("releases");
-  box.innerHTML = "";
+  box.replaceChildren();
   const isCanonical = r => !(r.secondaryTypes || []).length &&
     (r.primaryType === "Album" || r.primaryType === "EP");
   const isVariant = r => (r.secondaryTypes || []).length > 0;
   const shown = releases.filter(r => {
-    if (r.state === "owned") return true; // what you own is always visible
+    if (r.state === "owned") return true;
     if (relFilters.missing && !r.missing) return false;
     if (isVariant(r)) return relFilters.variants;
-    return isCanonical(r); // singles etc. never shown unless owned
+    return isCanonical(r);
   });
   const sections = [
     ["Albums", shown.filter(r => r.primaryType === "Album" && !isVariant(r))],
@@ -860,29 +2141,41 @@ function renderReleases() {
   const canonical = releases.filter(r =>
     isCanonical(r) && (r.primaryType === "Album" || r.primaryType === "EP"));
   const owned = releases.filter(r => r.state === "owned").length;
+  const canonicalOwned = canonical.filter(r => r.state === "owned").length;
+  const canonicalActive = canonical.filter(r => r.state !== "ignored").length;
   const missing = canonical.filter(r => r.missing).length;
-  $("artistCounts").textContent = `${owned} owned · ${missing} missing`;
+  const pct = canonicalActive > 0 ? Math.round(100 * canonicalOwned / canonicalActive) : 100;
+
+  const counts = $("artistCounts");
+  counts.replaceChildren(
+    el("span", "stamp owned", `${owned} owned`),
+    el("span", missing > 0 ? "stamp accent" : "stamp owned", missing > 0 ? `${missing} missing` : "complete"),
+    el("span", "stamp", `${pct}% coverage`)
+  );
+  $("artistBar").style.width = `${pct}%`;
 
   let any = false;
   for (const [title, rows] of sections) {
     if (!rows.length) continue;
     any = true;
-    const head = el("div", "sectionhead");
+    const head = el("div", "section-head");
     head.appendChild(el("h2", "", title));
     head.appendChild(el("span", "agg",
       `${rows.filter(r => r.state === "owned").length}/${rows.length} owned`));
     box.appendChild(head);
-    for (const r of rows) box.appendChild(releaseRow(r));
+    const ledger = el("div", "ledger");
+    for (const r of rows) ledger.appendChild(releaseRow(r));
+    box.appendChild(ledger);
   }
-  if (!any) box.appendChild(el("div", "empty", "Nothing to show."));
+  if (!any) box.appendChild(el("div", "empty-box", "Nothing to show with the current filters."));
 }
 
 function openArtist(a, refresh = false) {
   artistNames[a.id] = a.name;
   if (refresh || location.hash === "#artist/" + encodeURIComponent(a.id)) {
-    loadArtist(a, refresh); // same page: reload without a new history entry
+    loadArtist(a, refresh);
   } else {
-    location.hash = "artist/" + encodeURIComponent(a.id); // route() loads it
+    location.hash = "artist/" + encodeURIComponent(a.id);
   }
 }
 
@@ -890,54 +2183,48 @@ async function loadArtist(a, refresh = false) {
   currentArtist = a;
   render("artist");
   $("artistName").textContent = a.name;
-  $("artistCounts").textContent = "";
-  $("releases").innerHTML = "";
-  const status = $("status");
-  status.textContent = refresh
+  $("artistCounts").replaceChildren();
+  $("artistBar").style.width = "0%";
+  $("releases").replaceChildren();
+  setArtistStatus(refresh
     ? "Re-fetching from sources — rate-limited, this can take a minute…"
-    : "Loading…";
-  status.classList.remove("hidden");
+    : "Loading…");
   try {
     const url = `/api/artists/${a.id}/releases?types=all${refresh ? "&refresh=1" : ""}`;
     const data = await api(url);
     releases = data.releases;
-    allArtists = null; // counts may have changed after a fetch
+    allArtists = null;
     $("artistName").textContent = data.artist.name;
     artistNames[data.artist.id] = data.artist.name;
     currentArtist = { id: data.artist.id, name: data.artist.name };
-    status.classList.add("hidden");
+    setArtistStatus("");
     renderReleases();
   } catch (err) {
-    status.textContent = "Failed: " + err.message;
+    setArtistStatus("Failed: " + err.message);
   }
 }
 
 $("back").onclick = () => showView(lastListView);
 $("refresh").onclick = () => currentArtist && openArtist(currentArtist, true);
 
-// Per-artist pull sync: matches only this artist's albums from the player,
-// marking owned ones, then reloads the page. Exact name match server-side.
-let hasSources = false; // set by initSyncControls
+let hasSources = false;
 $("syncThis").onclick = async () => {
   if (!currentArtist || !hasSources) return;
   const b = $("syncThis");
   b.disabled = true;
-  b.textContent = "syncing…";
-  const status = $("status");
+  b.textContent = "Syncing…";
   try {
     const url = `/api/sync/library?exact=1&artist=${encodeURIComponent(currentArtist.name)}`;
     await api(url, { method: "POST" });
-    // Small job (one artist); poll status until it finishes, then reload.
     for (let i = 0; i < 150; i++) {
       await new Promise(res => setTimeout(res, 2000));
       const st = await api("/api/sync/status");
       if (!st.running) {
-        status.classList.remove("hidden");
-        status.textContent = st.error
+        setArtistStatus(st.error
           ? "Sync failed: " + st.error
           : (st.total === 0
               ? `No album artist named “${currentArtist.name}” in your library.`
-              : `Synced: ${st.owned} owned, ${st.unmatched} unmatched.`);
+              : `Synced: ${st.owned} owned, ${st.unmatched} unmatched.`));
         library = null;
         allArtists = null;
         if (st.total > 0) openArtist(currentArtist);
@@ -945,11 +2232,10 @@ $("syncThis").onclick = async () => {
       }
     }
   } catch (err) {
-    status.classList.remove("hidden");
-    status.textContent = "Sync failed: " + err.message;
+    setArtistStatus("Sync failed: " + err.message);
   } finally {
     b.disabled = false;
-    b.textContent = "sync this artist";
+    b.textContent = "Sync artist";
   }
 };
 
@@ -958,12 +2244,12 @@ $("untrack").onclick = async () => {
   const b = $("untrack");
   if (untrackArmed !== currentArtist) {
     untrackArmed = currentArtist;
-    b.textContent = "really untrack?";
+    b.textContent = "Really untrack?";
     b.classList.add("danger");
     setTimeout(() => {
       if (untrackArmed === currentArtist) {
         untrackArmed = null;
-        b.textContent = "untrack";
+        b.textContent = "Untrack";
         b.classList.remove("danger");
       }
     }, 4000);
@@ -972,14 +2258,13 @@ $("untrack").onclick = async () => {
   try {
     await api(`/api/artists/${currentArtist.id}`, { method: "DELETE" });
     untrackArmed = null;
-    b.textContent = "untrack";
+    b.textContent = "Untrack";
     b.classList.remove("danger");
     allArtists = null;
     library = null;
     showView(lastListView);
   } catch (err) {
-    $("status").textContent = "Untrack failed: " + err.message;
-    $("status").classList.remove("hidden");
+    setArtistStatus("Untrack failed: " + err.message);
   }
 };
 
@@ -987,11 +2272,10 @@ $("untrack").onclick = async () => {
 
 let syncPolling = false;
 
-// initSyncControls (re)builds the header's sync button from the enabled
-// sources; settings call it again after a save.
 async function initSyncControls() {
   let c;
   try { c = await api("/api/config"); } catch { return; }
+  $("railVersion").textContent = c.version ? "v" + c.version.replace(/^v/, "") : "";
   const providers = ["mpd", "subsonic", "melody"].filter(p => c[p]);
   const box = $("syncControls");
   box.replaceChildren();
@@ -999,16 +2283,18 @@ async function initSyncControls() {
   $("syncThis").classList.toggle("hidden", !hasSources);
   if (!hasSources) return;
 
-  const lbl = el("label", "", "");
-  lbl.title = "Known artists are matched against the database only; new artists are looked up.";
+  const btn = el("button", "btn solid sm", "Sync library");
+  btn.type = "button";
+  btn.title = "Reads " + providers.join(", ");
+
+  const lbl = el("label", "sync-opt");
+  lbl.title = "Matches locally against your database and kept MusicBrainz dump without slow online lookups.";
   const onlyNew = document.createElement("input");
   onlyNew.type = "checkbox";
   onlyNew.checked = loadPref("onlyNew", 1) !== 0;
   onlyNew.onchange = () => savePref("onlyNew", onlyNew.checked ? 1 : 0);
-  lbl.append(onlyNew, " only new");
+  lbl.append(onlyNew, "only new (local)");
 
-  const btn = el("button", "", "sync library");
-  btn.title = "Reads " + providers.join(", ");
   function describe(st) {
     const parts = [`${st.owned} owned`, `${st.missing} missing`];
     if (st.skipped) parts.push(`${st.skipped} known`);
@@ -1018,7 +2304,7 @@ async function initSyncControls() {
   }
   function setBusy(busy) {
     btn.disabled = busy;
-    btn.textContent = busy ? "syncing…" : "sync library";
+    btn.textContent = busy ? "Syncing…" : "Sync library";
   }
   async function poll() {
     let st;
@@ -1026,19 +2312,20 @@ async function initSyncControls() {
     if (st.idle) { syncPolling = false; return; }
     if (st.running) {
       setBusy(true);
-      $("note").textContent =
+      setNote(
         (st.total ? `Syncing ${st.processed}/${st.total}` : "Syncing") +
         (st.current ? ` — ${st.current}` : "") +
-        ` · ${describe(st)}`;
+        ` · ${describe(st)}`
+      );
       if (st.processed % 5 === 0) { allArtists = null; if (currentView === "artists") loadArtists(); }
       setTimeout(poll, 2000);
     } else {
       syncPolling = false;
       setBusy(false);
-      $("note").textContent = st.error
+      setNote(st.error
         ? `Sync failed: ${st.error}`
         : `Sync finished: ${st.processed} artists — ${describe(st)}.` +
-          (st.failed || st.unmatched ? " Details in the server log." : "");
+          (st.failed || st.unmatched ? " Details in the server log." : ""));
       library = null;
       allArtists = null;
       if (currentView === "artists") loadArtists();
@@ -1053,11 +2340,11 @@ async function initSyncControls() {
       poll();
     } catch (err) {
       setBusy(false);
-      $("note").textContent = "Sync failed to start: " + err.message;
+      setNote("Sync failed to start: " + err.message);
     }
   };
   box.append(btn, lbl);
-  if (!syncPolling) { syncPolling = true; poll(); } // resume a running sync's progress
+  if (!syncPolling) { syncPolling = true; poll(); }
 }
 
 /* ---------- settings ---------- */
@@ -1087,15 +2374,10 @@ function shortTime(value) {
 
 /* library sources and Discogs */
 
-// Secrets are write-only: the server says whether one is stored, an empty
-// field keeps it, and "remove" clears it.
 const clearedSecrets = new Set();
 let sourcesDirty = false;
 
 function secretField(input, key, isSet, what, onChange = markSourcesDirty) {
-  // Password managers fill fields like these with the dropwatch login, which
-  // a save would then store as the source's password. Read-only fields are
-  // never autofilled; typing starts with a click or tab.
   if (!input.dataset.guarded) {
     input.dataset.guarded = "1";
     input.readOnly = true;
@@ -1104,14 +2386,13 @@ function secretField(input, key, isSet, what, onChange = markSourcesDirty) {
   }
   input.value = "";
   clearedSecrets.delete(key);
-  const field = input.closest(".field");
-  field.parentElement.querySelector(`.secret-note[data-for="${key}"]`)?.remove();
+  const wrap = input.closest(".field-control") || input.parentElement;
+  wrap.querySelector(`.secret-note[data-for="${key}"]`)?.remove();
   input.placeholder = isSet ? "saved — type to replace" : "none";
   if (!isSet) return;
   const note = el("div", "secret-note");
   note.dataset.for = key;
-  note.style.marginLeft = "9.3rem";
-  const remove = el("button", "", `remove saved ${what}`);
+  const remove = el("button", "", `Remove saved ${what}`);
   remove.type = "button";
   remove.onclick = () => {
     clearedSecrets.add(key);
@@ -1120,7 +2401,7 @@ function secretField(input, key, isSet, what, onChange = markSourcesDirty) {
     onChange();
   };
   note.append(remove);
-  field.after(note);
+  wrap.append(note);
 }
 
 const sourceRow = name => document.querySelector(`.srow[data-source="${name}"]`);
@@ -1180,7 +2461,7 @@ function renderSettings(data) {
   $("discogsWhere").textContent = c.discogs.tokenSet ? "saved" : "not set";
   const interval = String(c.sync.intervalHours);
   if (![...$("syncInterval").options].some(o => o.value === interval)) {
-    $("syncInterval").appendChild(new Option(`every ${interval} hours`, interval));
+    $("syncInterval").appendChild(new Option(`Every ${interval} hours`, interval));
   }
   $("syncInterval").value = interval;
   const auto = data.autoSync;
@@ -1192,10 +2473,10 @@ function renderSettings(data) {
   if (!ntfyDirty) renderNtfy(c.ntfy);
   $("tokenWhere").textContent = data.apiTokenSet ? "active" : "none";
   $("revokeToken").classList.toggle("hidden", !data.apiTokenSet);
-  $("newToken").textContent = data.apiTokenSet ? "replace" : "create";
+  $("newToken").textContent = data.apiTokenSet ? "Replace" : "Create";
   $("feedTokenWhere").textContent = data.feedTokenSet ? "active" : "none";
   $("revokeFeedToken").classList.toggle("hidden", !data.feedTokenSet);
-  $("newFeedToken").textContent = data.feedTokenSet ? "replace" : "create";
+  $("newFeedToken").textContent = data.feedTokenSet ? "Replace" : "Create";
   sourcesDirty = false;
   $("saveSources").disabled = true;
 }
@@ -1203,7 +2484,7 @@ function renderSettings(data) {
 function settingsUpdate() {
   const secret = (key, input) => {
     if (input.value !== "") return input.value;
-    return clearedSecrets.has(key) ? "" : undefined; // undefined: keep stored
+    return clearedSecrets.has(key) ? "" : undefined;
   };
   const out = {};
   for (const name of ["mpd", "subsonic", "melody"]) {
@@ -1221,7 +2502,7 @@ function settingsUpdate() {
 }
 
 async function loadSettings() {
-  if (sourcesDirty) return; // don't throw away edits in progress
+  if (sourcesDirty) return;
   try {
     renderSettings(await api("/api/settings"));
   } catch (err) {
@@ -1234,7 +2515,7 @@ document.querySelectorAll("#sourcesForm .srow").forEach(row => {
   const edit = row.querySelector(".edit");
   const toggle = open => {
     fields.classList.toggle("hidden", !open);
-    edit.textContent = open ? "close" : "edit";
+    edit.textContent = open ? "Close" : "Edit";
   };
   edit.onclick = () => toggle(fields.classList.contains("hidden"));
   const enabled = row.querySelector('[name="enabled"]');
@@ -1245,7 +2526,6 @@ document.querySelectorAll("#sourcesForm .srow").forEach(row => {
       if (enabled.checked) toggle(true);
     };
   }
-  // Keep the summary in step with what's typed.
   row.addEventListener("input", () => {
     const name = row.dataset.source;
     if (name === "discogs") return;
@@ -1266,7 +2546,7 @@ $("sourcesForm").onsubmit = async e => {
     sourcesDirty = false;
     renderSettings(data);
     document.querySelectorAll("#sourcesForm .fields").forEach(f => f.classList.add("hidden"));
-    document.querySelectorAll("#sourcesForm .edit").forEach(b => { b.textContent = "edit"; });
+    document.querySelectorAll("#sourcesForm .edit").forEach(b => { b.textContent = "Edit"; });
     $("sourcesMessage").textContent = "saved";
     initSyncControls();
   } catch (err) {
@@ -1293,8 +2573,8 @@ function renderNtfy(n) {
   $("ntfyLink").value = n.linkUrl || "";
   secretField($("ntfyToken"), "ntfy-token", n.tokenSet, "token", markNtfyDirty);
   secretField($("ntfyPassword"), "ntfy-password", n.passwordSet, "password", markNtfyDirty);
-  const types = n.types.length ? n.types : ["Album", "EP"]; // default until saved
-  document.querySelectorAll("#ntfyTypes .pill").forEach(p => p.classList.toggle("on", types.includes(p.dataset.t)));
+  const types = n.types.length ? n.types : ["Album", "EP", "Upcoming"];
+  document.querySelectorAll("#ntfyTypes .toggle").forEach(p => p.classList.toggle("on", types.includes(p.dataset.t)));
   $("ntfyAgg").textContent = n.enabled ? `on · ${n.topic}` : "off";
   ntfyDirty = false;
   $("saveNtfy").disabled = true;
@@ -1309,13 +2589,13 @@ function ntfyUpdate() {
     token: secret("ntfy-token", $("ntfyToken")),
     user: $("ntfyUser").value.trim(),
     password: secret("ntfy-password", $("ntfyPassword")),
-    types: Array.from(document.querySelectorAll("#ntfyTypes .pill.on"), p => p.dataset.t),
+    types: Array.from(document.querySelectorAll("#ntfyTypes .toggle.on"), p => p.dataset.t),
     linkUrl: $("ntfyLink").value.trim(),
   } };
 }
 
 $("ntfyForm").oninput = markNtfyDirty;
-document.querySelectorAll("#ntfyTypes .pill").forEach(p => {
+document.querySelectorAll("#ntfyTypes .toggle").forEach(p => {
   p.onclick = () => { p.classList.toggle("on"); markNtfyDirty(); };
 });
 
@@ -1350,7 +2630,7 @@ $("testNtfy").onclick = async () => {
 
 $("pwEdit").onclick = () => {
   const open = $("passwordForm").classList.toggle("hidden") === false;
-  $("pwEdit").textContent = open ? "close" : "change";
+  $("pwEdit").textContent = open ? "Close" : "Change";
   if (open) $("pwCurrent").focus();
 };
 
@@ -1360,20 +2640,33 @@ $("passwordForm").onsubmit = async e => {
     await api("/api/auth/password", jsonBody("PUT", { current: $("pwCurrent").value, new: $("pwNew").value }));
     $("pwCurrent").value = $("pwNew").value = "";
     $("passwordForm").classList.add("hidden");
-    $("pwEdit").textContent = "change";
+    $("pwEdit").textContent = "Change";
     $("accountMessage").textContent = "Password changed. Other browsers have been logged out.";
   } catch (err) {
     $("accountMessage").textContent = err.message;
   }
 };
 
-// The API token and the feed token work alike: created (shown once), replaced, revoked.
 function tokenButtons(prefix, path) {
   const box = $(prefix + "Box");
   $("new" + prefix[0].toUpperCase() + prefix.slice(1)).onclick = async () => {
     try {
       const { token } = await api(path, { method: "POST" });
-      box.replaceChildren(el("p", "hint", "Copy it now; it won't be shown again."), el("div", "token", token));
+      const wrap = el("div", "token-wrap");
+      wrap.appendChild(el("div", "token", token));
+      const copy = el("button", "btn xs", "Copy");
+      copy.type = "button";
+      copy.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(token);
+          copy.textContent = "Copied";
+          setTimeout(() => { copy.textContent = "Copy"; }, 1800);
+        } catch {}
+      };
+      wrap.appendChild(copy);
+      const hint = el("p", "hint", "Copy it now; it won't be shown again.");
+      hint.style.marginTop = "0";
+      box.replaceChildren(hint, wrap);
       await loadSettings();
     } catch (err) {
       $("accountMessage").textContent = err.message;
@@ -1417,7 +2710,7 @@ function markScheduleDirty() {
   $("dumpMessage").textContent = "unsaved changes";
 }
 $("scheduleForm").oninput = markScheduleDirty;
-document.querySelectorAll("#dumpDays .pill").forEach(p => {
+document.querySelectorAll("#dumpDays .toggle").forEach(p => {
   p.onclick = () => { p.classList.toggle("on"); markScheduleDirty(); };
 });
 
@@ -1434,22 +2727,32 @@ function renderDataRow(st, whereEl, progressEl, button, idleLabel, emptyText) {
     ? `${st.version} · ${shortTime(st.lastSuccess)}`
     : emptyText;
   button.disabled = st.running || dumpRequestPending;
-  button.textContent = st.running ? "running…" : idleLabel;
+  button.textContent = st.running ? "Running…" : idleLabel;
   progressEl.replaceChildren();
-  if (st.running) progressEl.append(el("span", "", progressLine(st, "MiB", 1048576, 0)));
-  else if (st.lastError) progressEl.append(el("span", "err", "last attempt failed: " + st.lastError));
+  if (st.running) {
+    progressEl.append(el("span", "", progressLine(st, "MiB", 1048576, 0)));
+    if (st.totalBytes > 0) {
+      const bar = el("div", "progress-bar");
+      const fill = el("i");
+      fill.style.width = Math.min(100, Math.round(100 * st.bytes / st.totalBytes)) + "%";
+      bar.appendChild(fill);
+      progressEl.append(bar);
+    }
+  } else if (st.lastError) {
+    progressEl.append(el("span", "err", "last attempt failed: " + st.lastError));
+  }
 }
 
 function renderDumpStatus(data) {
-  renderDataRow(data.status, $("rgWhere"), $("rgProgress"), $("checkDump"), "check now", "not downloaded yet");
-  renderDataRow(data.releases.status, $("relWhere"), $("relProgress"), $("checkReleases"), "download now",
+  renderDataRow(data.status, $("rgWhere"), $("rgProgress"), $("checkDump"), "Check now", "not downloaded yet");
+  renderDataRow(data.releases.status, $("relWhere"), $("relProgress"), $("checkReleases"), "Download now",
     data.releases.enabled ? "not downloaded yet" : "off");
   $("nextRun").textContent = data.schedule.enabled ? `next check ${shortTime(data.nextRun)}` : "automatic downloads off";
   if (!scheduleDirty) {
     $("dumpEnabled").checked = data.schedule.enabled;
     $("dumpTime").value = data.schedule.time;
     $("dumpTimezone").value = data.schedule.timezone;
-    document.querySelectorAll("#dumpDays .pill").forEach(p =>
+    document.querySelectorAll("#dumpDays .toggle").forEach(p =>
       p.classList.toggle("on", data.schedule.days.includes(Number(p.dataset.d))));
     $("releaseEnabled").checked = data.releases.enabled;
     const interval = String(data.releases.intervalDays);
@@ -1475,7 +2778,7 @@ $("scheduleForm").onsubmit = async e => {
   try {
     await api("/api/dumps/schedule", jsonBody("PUT", {
       enabled: $("dumpEnabled").checked,
-      days: Array.from(document.querySelectorAll("#dumpDays .pill.on"), p => Number(p.dataset.d)),
+      days: Array.from(document.querySelectorAll("#dumpDays .toggle.on"), p => Number(p.dataset.d)),
       time: $("dumpTime").value, timezone: $("dumpTimezone").value.trim(),
     }));
     const data = await api("/api/dumps/releases", jsonBody("PUT", {
@@ -1509,18 +2812,38 @@ setInterval(() => {
   if (!document.hidden && currentView === "settings" && settingsTab === "musicbrainz") loadDumpSettings();
 }, 5000);
 
-// Which release types the list (and its unread count) covers; remembered per
-// browser. At least one stays selected.
-const notifTypes = { Album: true, EP: true, Single: true };
+/* ---------- new releases (notifications) ---------- */
+
+const notifTypes = { Album: true, EP: true, Single: true, Upcoming: true };
 try {
   const saved = JSON.parse(localStorage.getItem("dropwatch.notifTypes") || "null");
   if (saved && Object.keys(notifTypes).some(t => saved[t])) {
-    for (const t in notifTypes) notifTypes[t] = !!saved[t];
+    for (const t in notifTypes) {
+      if (t in saved) notifTypes[t] = !!saved[t];
+    }
   }
 } catch {}
+
+let notifReadFilter = loadPref("notifFilter", "unread");
+if (notifReadFilter !== "unread" && notifReadFilter !== "all") notifReadFilter = "unread";
+let lastNotifData = null;
+
 function notifQuery() {
   return "?types=" + Object.keys(notifTypes).filter(t => notifTypes[t]).join(",");
 }
+
+function setNotifReadFilter(mode) {
+  notifReadFilter = mode;
+  savePref("notifFilter", mode);
+  document.querySelectorAll(".notif-read").forEach(p => p.classList.toggle("on", p.dataset.r === mode));
+  renderNotifications();
+}
+
+document.querySelectorAll(".notif-read").forEach(p => {
+  p.classList.toggle("on", p.dataset.r === notifReadFilter);
+  p.onclick = () => setNotifReadFilter(p.dataset.r);
+});
+
 document.querySelectorAll(".notif-type").forEach(p => {
   p.classList.toggle("on", notifTypes[p.dataset.t]);
   p.onclick = () => {
@@ -1533,42 +2856,131 @@ document.querySelectorAll(".notif-type").forEach(p => {
   };
 });
 
+function buildNotificationRow(n) {
+  const labels = { new: "New", upcoming: "Upcoming", released: "Release day" };
+  const kindCls = n.unread
+    ? (n.kind === "upcoming" ? "upcoming" : (n.kind === "released" ? "owned" : "accent"))
+    : "quiet";
+  const row = el("article", "nrow " + (n.unread ? "unread" : "read"));
+
+  const mark = el("span", "nmark", n.unread ? "●" : "✓");
+  mark.title = n.unread ? "Unread" : "Read";
+  row.appendChild(mark);
+
+  row.appendChild(el("span", "ndate", n.releaseDate || "—"));
+
+  const main = el("div", "nmain");
+  const titleBtn = el("button", "nlink");
+  titleBtn.type = "button";
+  titleBtn.append(
+    el("span", "nartist", n.artistName),
+    el("span", "nsep", "—"),
+    el("span", "ntitle", n.title)
+  );
+  titleBtn.onclick = () => {
+    if (n.unread) markNotificationRead(n.id);
+    openArtist({ id: n.artistId, name: n.artistName });
+  };
+
+  const meta = el("div", "nmeta");
+  meta.appendChild(el("span", "stamp " + kindCls, labels[n.kind] || n.kind));
+  if (n.primaryType) meta.appendChild(el("span", n.unread ? "stamp" : "stamp quiet", n.primaryType));
+  if (!n.unread) meta.appendChild(el("span", "stamp quiet", "Read"));
+
+  main.append(titleBtn, meta);
+  row.appendChild(main);
+
+  const actions = el("div", "nactions");
+  const triage = el("span", "triage");
+  const ownBtn = el("button", "btn xs", "Owned");
+  ownBtn.type = "button";
+  ownBtn.onclick = () => triageNotification(n, "owned");
+  const ignBtn = el("button", "btn xs", "Ignore");
+  ignBtn.type = "button";
+  ignBtn.onclick = () => triageNotification(n, "ignored");
+  triage.append(ownBtn, ignBtn);
+
+  const readBtn = el("button", "btn xs", n.unread ? "Mark read" : "Mark unread");
+  readBtn.type = "button";
+  readBtn.onclick = () => n.unread ? markNotificationRead(n.id) : markNotificationUnread(n.id);
+
+  actions.append(triage, readBtn);
+  row.appendChild(actions);
+  return row;
+}
+
+function renderNotifications() {
+  if (!lastNotifData) return;
+  const { notifications, unread } = lastNotifData;
+  const unreadItems = notifications.filter(n => n.unread);
+  const readItems = notifications.filter(n => !n.unread);
+
+  const navCount = $("navUnreadCount");
+  navCount.textContent = unread > 0 ? String(unread) : "";
+  navCount.classList.toggle("unread", unread > 0);
+
+  $("notifUnreadChip").textContent = ` ${unread}`;
+  $("notifAllChip").textContent = ` ${notifications.length}`;
+  $("readNotifications").disabled = unread === 0;
+
+  const list = $("notificationsList");
+  list.replaceChildren();
+
+  if (!notifications.length) {
+    const filtered = Object.values(notifTypes).some(v => !v);
+    list.appendChild(el("div", "empty-box", filtered
+      ? "No new releases of the selected types."
+      : "No new releases yet. Enable scheduled checks in settings, or run your first check now."));
+    return;
+  }
+
+  if (notifReadFilter === "unread") {
+    if (!unreadItems.length) {
+      const box = el("div", "empty-box");
+      box.append(el("strong", "", "All caught up. "), `${readItems.length} read release${readItems.length === 1 ? "" : "s"} in the selected types.`);
+      const actions = el("div", "actions");
+      const showReadBtn = el("button", "btn sm", `Show read (${readItems.length})`);
+      showReadBtn.type = "button";
+      showReadBtn.onclick = () => setNotifReadFilter("all");
+      actions.appendChild(showReadBtn);
+      box.appendChild(actions);
+      list.appendChild(box);
+      return;
+    }
+    const ledger = el("div", "ledger accent-frame");
+    for (const n of unreadItems) ledger.appendChild(buildNotificationRow(n));
+    list.appendChild(ledger);
+    return;
+  }
+
+  // All view: separate Unread and Read sections clearly
+  if (unreadItems.length) {
+    const head = el("div", "section-head accent");
+    head.append(el("h2", "", "Unread"), el("span", "agg", `${unreadItems.length}`));
+    list.appendChild(head);
+    const ledger = el("div", "ledger accent-frame");
+    for (const n of unreadItems) ledger.appendChild(buildNotificationRow(n));
+    list.appendChild(ledger);
+  }
+
+  if (readItems.length) {
+    const head = el("div", "section-head");
+    head.append(el("h2", "", "Read"), el("span", "agg", `${readItems.length}`));
+    list.appendChild(head);
+    const ledger = el("div", "ledger subdued");
+    for (const n of readItems) ledger.appendChild(buildNotificationRow(n));
+    list.appendChild(ledger);
+  }
+}
+
 async function loadNotifications() {
   try {
-    const data = await api("/api/notifications" + notifQuery());
-    $("notificationsTab").textContent = data.unread ? `notifications (${data.unread})` : "notifications";
-    $("readNotifications").disabled = data.unread === 0;
-    const list = $("notificationsList");
-    list.replaceChildren();
-    if (!data.notifications.length) {
-      const filtered = Object.values(notifTypes).some(v => !v);
-      list.appendChild(el("p", "empty", filtered
-        ? "No new releases of the selected types."
-        : "No new releases yet. Enable scheduled checks in settings, or run your first check now."));
-    }
-    const labels = { new: "New release", upcoming: "Upcoming", released: "Release day" };
-    for (const n of data.notifications) {
-      const row = el("article", "notification" + (n.unread ? " unread" : ""));
-      const text = el("div", "text");
-      const title = el("button", "", `${n.artistName} — ${n.title}`);
-      title.type = "button";
-      title.onclick = () => {
-        if (n.unread) markNotificationRead(n.id); // opening it counts as reading it
-        openArtist({ id: n.artistId, name: n.artistName });
-      };
-      const type = n.primaryType ? ` · ${n.primaryType.toLowerCase()}` : "";
-      text.append(title, el("p", "detail", `${labels[n.kind] || n.kind}${type} · ${n.releaseDate}`));
-      row.append(text);
-      if (n.unread) {
-        const mark = el("button", "mark", "mark read");
-        mark.type = "button";
-        mark.onclick = () => markNotificationRead(n.id);
-        row.append(mark);
-      }
-      list.appendChild(row);
-    }
+    lastNotifData = await api("/api/notifications" + notifQuery());
+    renderNotifications();
   } catch (err) {
-    if (currentView === "notifications") $("notificationsList").textContent = "Could not load notifications: " + err.message;
+    if (currentView === "notifications") {
+      $("notificationsList").replaceChildren(el("div", "empty-box", "Could not load notifications: " + err.message));
+    }
   }
 }
 
@@ -1576,23 +2988,45 @@ async function markNotificationRead(id) {
   try {
     await api(`/api/notifications/${id}/read`, { method: "POST" });
   } catch (err) {
-    $("notificationsList").prepend(el("p", "note", "Could not mark read: " + err.message));
+    setNote("Could not mark read: " + err.message);
     return;
   }
   loadNotifications();
 }
 
+async function markNotificationUnread(id) {
+  try {
+    await api(`/api/notifications/${id}/unread`, { method: "POST" });
+  } catch (err) {
+    setNote("Could not mark unread: " + err.message);
+    return;
+  }
+  loadNotifications();
+}
+
+async function triageNotification(n, state) {
+  try {
+    await api(`/api/releases/${encodeURIComponent(n.releaseId)}/state`, jsonBody("PUT", { state }));
+    library = null;
+    allArtists = null;
+    loadNotifications();
+  } catch (err) {
+    setNote(`Could not update release: ${err.message}`);
+  }
+}
+
 $("readNotifications").onclick = async () => {
+  $("readNotifications").disabled = true;
   try {
     await api("/api/notifications/read" + notifQuery(), { method: "POST" });
     await loadNotifications();
   } catch (err) {
-    $("notificationsList").textContent = err.message;
+    setNote("Could not mark all read: " + err.message);
   }
 };
 
-// startApp shows the app once logged in. A fresh setup lands in settings,
-// where the library sources are configured.
+/* ---------- bootstrap ---------- */
+
 function startApp(firstRun = false) {
   $("app").classList.remove("hidden");
   initSyncControls();
@@ -1609,7 +3043,7 @@ api("/api/auth").then(st => {
   if (st.authenticated) startApp();
   else showAuth(st.setupRequired);
 }).catch(err => {
-  $("authView").classList.remove("hidden");
+  $("authShell").classList.remove("hidden");
   $("authMessage").textContent = "Could not reach dropwatch: " + err.message;
 });
 </script>

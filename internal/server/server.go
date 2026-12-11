@@ -112,6 +112,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/notifications", s.handleNotifications)
 	mux.HandleFunc("POST /api/notifications/read", s.handleReadNotifications)
 	mux.HandleFunc("POST /api/notifications/{id}/read", s.handleReadNotification)
+	mux.HandleFunc("POST /api/notifications/{id}/unread", s.handleUnreadNotification)
 	mux.HandleFunc("GET /api/config", func(w http.ResponseWriter, r *http.Request) {
 		cfg := s.config()
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -323,8 +324,11 @@ func (s *Server) fetchAndStore(ctx context.Context, mbid string) (model.Artist, 
 	}
 
 	// Release titles differ from their group titles (reissues, regional
-	// names). Storing them as aliases lets syncs match a library album
-	// against any version of a release group.
+	// names). When the release dump is active, it supplies those titles locally;
+	// otherwise fetch a bounded slice from the web API.
+	if s.hasReleaseDump() {
+		return artist, nil
+	}
 	releases, err := s.mb.ReleaseAliases(ctx, mbid)
 	if err != nil {
 		log.Printf("release alias fetch failed for %s: %v", artist.Name, err)
@@ -377,21 +381,33 @@ func (s *Server) handleDeleteArtist(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"deleted": id})
 }
 
+func (s *Server) hasReleaseDump() bool {
+	if s.watcher == nil {
+		return false
+	}
+	rel := s.watcher.View().Releases
+	return rel.Enabled || rel.Status.Version != ""
+}
+
 // classifyDiscogsOnly refines groups that only Discogs knows about. Masters
 // carry no release type, so these default to "Album" — which pollutes the
 // album list with singles and bootlegs. Fetching each master's versions lets
-// us type them properly and drop unofficial/promo-only entries.
+// us type them properly and drop unofficial/promo-only entries. Capped so
+// prolific artists cannot stall a sync for minutes.
 func (s *Server) classifyDiscogsOnly(ctx context.Context, groups []model.ReleaseGroup) []model.ReleaseGroup {
 	discogs := s.dc()
 	if discogs == nil {
 		return groups
 	}
+	const maxClassifyMasters = 20
+	classified := 0
 	out := groups[:0]
 	for _, g := range groups {
-		if len(g.Sources) != 1 || g.Sources[0] != "discogs" || g.DiscogsMasterID == 0 {
+		if len(g.Sources) != 1 || g.Sources[0] != "discogs" || g.DiscogsMasterID == 0 || classified >= maxClassifyMasters {
 			out = append(out, g)
 			continue
 		}
+		classified++
 		c, err := discogs.ClassifyMaster(ctx, g.DiscogsMasterID)
 		if err != nil {
 			// Leave it as-is rather than losing the entry.

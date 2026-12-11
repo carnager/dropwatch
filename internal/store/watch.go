@@ -257,16 +257,30 @@ const notDismissed = `NOT EXISTS (SELECT 1 FROM release_groups g WHERE g.id = n.
 // shared group carries the same one.
 const notificationType = `COALESCE((SELECT g.primary_type FROM release_groups g WHERE g.id = n.rg_id LIMIT 1), '')`
 
-// typeFilter restricts notifications to the given primary types; none means all.
+// typeFilter restricts notifications to the given types (Album, EP, Single,
+// Upcoming); none means all. Primary types select which release types match;
+// Upcoming controls whether kind='upcoming' announcements are included.
 func typeFilter(types []string) (string, []any) {
 	if len(types) == 0 {
 		return "", nil
 	}
-	args := make([]any, len(types))
-	for i, t := range types {
-		args[i] = t
+	var primary []any
+	wantUpcoming := false
+	for _, t := range types {
+		if t == "Upcoming" {
+			wantUpcoming = true
+		} else {
+			primary = append(primary, t)
+		}
 	}
-	return " AND " + notificationType + " IN (?" + strings.Repeat(", ?", len(types)-1) + ")", args
+	if len(primary) == 0 {
+		return " AND n.kind = 'upcoming'", nil
+	}
+	clause := " AND " + notificationType + " IN (?" + strings.Repeat(", ?", len(primary)-1) + ")"
+	if !wantUpcoming {
+		clause += " AND n.kind != 'upcoming'"
+	}
+	return clause, primary
 }
 
 // Notifications returns the due notifications of the given primary types (all
@@ -366,7 +380,21 @@ func (s *Store) ApplyReleaseTitles(ctx context.Context, titles map[string][]Alia
 // ReadNotification marks one notification read; false if there is none with
 // that id.
 func (s *Store) ReadNotification(id int64) (bool, error) {
-	res, err := s.db.Exec(`UPDATE release_notifications SET unread = 0 WHERE id = ?`, id)
+	return s.setNotificationUnread(id, false)
+}
+
+// UnreadNotification marks one notification unread again; false if there is
+// none with that id.
+func (s *Store) UnreadNotification(id int64) (bool, error) {
+	return s.setNotificationUnread(id, true)
+}
+
+func (s *Store) setNotificationUnread(id int64, unread bool) (bool, error) {
+	val := 0
+	if unread {
+		val = 1
+	}
+	res, err := s.db.Exec(`UPDATE release_notifications SET unread = ? WHERE id = ?`, val, id)
 	if err != nil {
 		return false, err
 	}

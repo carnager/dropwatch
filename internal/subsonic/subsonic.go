@@ -14,6 +14,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -34,12 +36,16 @@ type Client struct {
 	http     *http.Client
 }
 
+const libraryWorkers = 8
+
 func New(baseURL, user, password string) *Client {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.MaxIdleConnsPerHost = libraryWorkers
 	return &Client{
 		base:     strings.TrimRight(baseURL, "/"),
 		user:     user,
 		password: password,
-		http:     &http.Client{Timeout: 30 * time.Second},
+		http:     &http.Client{Timeout: 30 * time.Second, Transport: transport},
 	}
 }
 
@@ -121,8 +127,8 @@ func (c *Client) Ping(ctx context.Context) error {
 	return err
 }
 
-// Library returns all album artists with their albums. This is one request
-// per artist, so large libraries take a while against remote servers.
+// Library returns all album artists with their albums, fetching per-artist
+// details concurrently with a bounded worker pool.
 func (c *Client) Library(ctx context.Context, progress func(done, total int)) ([]Artist, error) {
 	res, err := c.call(ctx, "getArtists", url.Values{})
 	if err != nil {
@@ -131,29 +137,82 @@ func (c *Client) Library(ctx context.Context, progress func(done, total int)) ([
 	if res.Resp.Artists == nil {
 		return nil, fmt.Errorf("subsonic: getArtists returned no artist list")
 	}
-	type ref struct{ id, name string }
+	type ref struct {
+		idx      int
+		id, name string
+	}
 	var refs []ref
 	for _, idx := range res.Resp.Artists.Index {
 		for _, a := range idx.Artist {
-			refs = append(refs, ref{a.ID, a.Name})
+			refs = append(refs, ref{len(refs), a.ID, a.Name})
 		}
 	}
-	out := make([]Artist, 0, len(refs))
-	for i, r := range refs {
-		res, err := c.call(ctx, "getArtist", url.Values{"id": {r.id}})
-		if err != nil {
-			return nil, fmt.Errorf("getArtist %q: %w", r.name, err)
-		}
-		artist := Artist{Name: r.name}
-		if res.Resp.Artist != nil {
-			for _, alb := range res.Resp.Artist.Album {
-				artist.Albums = append(artist.Albums, Album{Title: alb.Name, MBID: alb.MusicBrainzID})
+	out := make([]Artist, len(refs))
+	if len(refs) == 0 {
+		return out, nil
+	}
+
+	wctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	jobs := make(chan ref)
+	workers := min(libraryWorkers, len(refs))
+	var (
+		wg       sync.WaitGroup
+		errMu    sync.Mutex
+		firstErr error
+		done     atomic.Int64
+		progMu   sync.Mutex
+	)
+	for range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for r := range jobs {
+				res, err := c.call(wctx, "getArtist", url.Values{"id": {r.id}})
+				if err != nil {
+					errMu.Lock()
+					if firstErr == nil {
+						firstErr = fmt.Errorf("getArtist %q: %w", r.name, err)
+						cancel()
+					}
+					errMu.Unlock()
+					return
+				}
+				artist := Artist{Name: r.name}
+				if res.Resp.Artist != nil {
+					for _, alb := range res.Resp.Artist.Album {
+						artist.Albums = append(artist.Albums, Album{Title: alb.Name, MBID: alb.MusicBrainzID})
+					}
+				}
+				out[r.idx] = artist
+				n := int(done.Add(1))
+				if progress != nil {
+					progMu.Lock()
+					progress(n, len(refs))
+					progMu.Unlock()
+				}
 			}
+		}()
+	}
+
+	for _, r := range refs {
+		select {
+		case jobs <- r:
+		case <-wctx.Done():
+			break
 		}
-		out = append(out, artist)
-		if progress != nil {
-			progress(i+1, len(refs))
+		if wctx.Err() != nil {
+			break
 		}
+	}
+	close(jobs)
+	wg.Wait()
+	if firstErr != nil {
+		return nil, firstErr
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	return out, nil
 }

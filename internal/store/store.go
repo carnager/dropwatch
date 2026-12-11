@@ -112,6 +112,7 @@ CREATE TABLE IF NOT EXISTS release_aliases (
 	PRIMARY KEY (artist_id, rg_id, norm_title, release_mbid)
 );
 CREATE INDEX IF NOT EXISTS idx_alias_artist ON release_aliases(artist_id);
+CREATE INDEX IF NOT EXISTS idx_alias_rel_mbid ON release_aliases(release_mbid);
 CREATE TABLE IF NOT EXISTS artist_aliases (
 	artist_id TEXT NOT NULL,
 	norm_name TEXT NOT NULL,
@@ -186,6 +187,24 @@ func (s *Store) ArtistByName(name string) (model.Artist, bool, error) {
 		SELECT a.id, a.name, a.sort_name, a.disambiguation, a.country, a.discogs_id
 		FROM artists a JOIN artist_aliases al ON al.artist_id = a.id
 		WHERE al.norm_name = ? LIMIT 1`, model.NormalizeArtistName(name)).
+		Scan(&a.ID, &a.Name, &a.SortName, &a.Disambiguation, &a.Country, &a.DiscogsID)
+	if err == sql.ErrNoRows {
+		return a, false, nil
+	}
+	return a, err == nil, err
+}
+
+// ArtistByReleaseMBID finds the tracked artist for a release MBID (from the
+// release dump or previous fetches), if unique.
+func (s *Store) ArtistByReleaseMBID(releaseMBID string) (model.Artist, bool, error) {
+	if releaseMBID == "" {
+		return model.Artist{}, false, nil
+	}
+	var a model.Artist
+	err := s.db.QueryRow(`
+		SELECT a.id, a.name, a.sort_name, a.disambiguation, a.country, a.discogs_id
+		FROM artists a JOIN release_aliases al ON al.artist_id = a.id
+		WHERE al.release_mbid = ? LIMIT 1`, releaseMBID).
 		Scan(&a.ID, &a.Name, &a.SortName, &a.Disambiguation, &a.Country, &a.DiscogsID)
 	if err == sql.ErrNoRows {
 		return a, false, nil

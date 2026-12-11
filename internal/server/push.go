@@ -48,7 +48,7 @@ func (s *Server) pushPending(ctx context.Context, now time.Time) error {
 	var send []model.ReleaseNotification
 	var skipped []int64
 	for _, n := range pending {
-		if cfg.Wants(n.PrimaryType) {
+		if cfg.Wants(n) {
 			send = append(send, n)
 		} else {
 			skipped = append(skipped, n.ID)

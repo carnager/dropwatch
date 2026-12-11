@@ -26,9 +26,13 @@ func TestFindCandidatesAndBest(t *testing.T) {
 		`{"id":"rg6","title":"Nothing Owned","primary-type":"Album","artist-credit":[` + credit("stranger", "Stranger") + `]}`,
 	}, "\n")
 	names := map[string]bool{"low": true, "beth gibbons and rustin man": true, "stranger": true, "various artists": true}
-	cands, err := findCandidates(context.Background(), strings.NewReader(input), names, nil)
+	rgMBIDs := map[string]string{"rg4": "alias-by-mbid"}
+	cands, byMBID, err := findCandidates(context.Background(), strings.NewReader(input), names, rgMBIDs, nil)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if byMBID["alias-by-mbid"].ID != "beth" {
+		t.Fatalf("byMBID = %+v", byMBID)
 	}
 	albums := map[string][]mpdclient.Album{
 		"low":                         {{Title: "Things We Lost In The Fire"}},

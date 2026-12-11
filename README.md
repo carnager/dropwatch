@@ -175,9 +175,10 @@ no credentials), so a page opened as a local file can read it with either token.
 | POST | `/api/sync` | push a library as JSON, see below |
 | POST | `/api/sync/library` | sync enabled sources; `?artist=`, `?exact=1`, `?skip_existing=1` |
 | GET | `/api/sync/status` | progress of the running sync |
-| GET | `/api/notifications` | `?types=Album,EP,Single` |
+| GET | `/api/notifications` | `?types=Album,EP,Single,Upcoming` |
 | POST | `/api/notifications/read` | mark all read, same `?types=` |
 | POST | `/api/notifications/{id}/read` | mark one read |
+| POST | `/api/notifications/{id}/unread` | mark one unread |
 | GET | `/api/dumps` | schedules and download status |
 | PUT | `/api/dumps/schedule` | `{"enabled": true, "days": [0, 4], "time": "04:00", "timezone": "Europe/Berlin"}` |
 | POST | `/api/dumps/check` | check for a new release-group dump |

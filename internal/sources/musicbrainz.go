@@ -33,9 +33,10 @@ func (m *MusicBrainz) get(ctx context.Context, path string, params url.Values, o
 	params.Set("fmt", "json")
 	u := "https://musicbrainz.org/ws/2/" + path + "?" + params.Encode()
 	// MusicBrainz returns 503 when it sheds load, even for clients that stay
-	// under 1 req/s. Back off and retry so bulk syncs don't fall over.
+	// under 1 req/s. Back off and retry so bulk syncs don't fall over, while
+	// keeping total wait bounded so one request cannot stall a sync for minutes.
 	var lastErr error
-	for attempt := 0; attempt < 6; attempt++ {
+	for attempt := 0; attempt < 4; attempt++ {
 		select {
 		case <-m.throttle:
 		case <-ctx.Done():
@@ -55,7 +56,7 @@ func (m *MusicBrainz) get(ctx context.Context, path string, params url.Values, o
 			resp.Body.Close()
 			lastErr = fmt.Errorf("musicbrainz: %s returned %s", path, resp.Status)
 			select {
-			case <-time.After(time.Duration(attempt+1) * 5 * time.Second):
+			case <-time.After(time.Duration(attempt+1) * 2 * time.Second):
 			case <-ctx.Done():
 				return ctx.Err()
 			}
@@ -165,9 +166,10 @@ func (m *MusicBrainz) searchArtists(ctx context.Context, query string) ([]model.
 // which callers store as artist name aliases.
 func (m *MusicBrainz) ReleaseGroups(ctx context.Context, artistMBID string) ([]model.ReleaseGroup, []string, error) {
 	const pageSize = 100
+	const maxPages = 15 // cap prolific/classical catalogs; full history comes from dumps
 	var groups []model.ReleaseGroup
 	creditSet := map[string]bool{}
-	for offset := 0; ; offset += pageSize {
+	for page, offset := 0, 0; page < maxPages; page, offset = page+1, offset+pageSize {
 		var res struct {
 			Count         int `json:"release-group-count"`
 			ReleaseGroups []struct {
@@ -245,12 +247,15 @@ type ReleaseAlias struct {
 	ReleaseGroupID string
 }
 
-// ReleaseAliases fetches all releases for an artist with their release-group
-// IDs, paging as needed.
+// ReleaseAliases fetches releases for an artist with their release-group IDs,
+// capped so prolific artists (which can have thousands of editions on
+// MusicBrainz) never stall a sync for minutes. Use the release dump for full
+// edition coverage.
 func (m *MusicBrainz) ReleaseAliases(ctx context.Context, artistMBID string) ([]ReleaseAlias, error) {
 	const pageSize = 100
+	const maxPages = 5
 	var out []ReleaseAlias
-	for offset := 0; ; offset += pageSize {
+	for page, offset := 0, 0; page < maxPages; page, offset = page+1, offset+pageSize {
 		var res struct {
 			Count    int `json:"release-count"`
 			Releases []struct {

@@ -99,3 +99,66 @@ func TestPushPending(t *testing.T) {
 		t.Fatalf("summary = %v", fake.messages)
 	}
 }
+
+func TestPushUpcomingFilter(t *testing.T) {
+	st := syncStore(t)
+	trackArtist(t, st, "artist", "Insomnium")
+	fake := &fakeNtfy{}
+	srv := httptest.NewServer(fake)
+	defer srv.Close()
+	s := New(st, nil, "test")
+	enabled := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
+
+	apply := func(now time.Time, groups ...model.ReleaseGroup) {
+		t.Helper()
+		if err := st.ApplyDump(context.Background(), map[string]bool{"artist": true},
+			map[string][]model.ReleaseGroup{"artist": groups}, now, time.UTC); err != nil {
+			t.Fatal(err)
+		}
+	}
+	group := func(id, typ, date string) model.ReleaseGroup {
+		return model.ReleaseGroup{ID: id, MBID: id, ArtistID: "artist", Title: id, NormTitle: id, PrimaryType: typ, FirstReleaseDate: date}
+	}
+
+	// Establish baseline first so future additions produce "upcoming".
+	apply(time.Date(2026, 9, 20, 12, 0, 0, 0, time.UTC), group("Base", "Album", "2026-09-15"))
+
+	// Without Upcoming: upcoming album must be skipped.
+	s.applyConfig(model.Config{Ntfy: model.NtfyConfig{Enabled: true, Server: srv.URL, Topic: "releases",
+		Types: []string{"Album", "EP"}, Since: enabled}})
+	now := time.Date(2026, 10, 5, 12, 0, 0, 0, time.UTC)
+	apply(now, group("Base", "Album", "2026-09-15"), group("Soon1", "Album", "2026-10-20"))
+	if err := s.pushPending(context.Background(), now); err != nil {
+		t.Fatal(err)
+	}
+	if fake.count() != 0 {
+		t.Fatalf("upcoming pushed without Upcoming type: %v", fake.messages)
+	}
+
+	// With Album+Upcoming: upcoming album is pushed, upcoming single is skipped.
+	s.applyConfig(model.Config{Ntfy: model.NtfyConfig{Enabled: true, Server: srv.URL, Topic: "releases",
+		Types: []string{"Album", "Upcoming"}, Since: enabled}})
+	later := now.Add(time.Hour)
+	apply(later, group("Base", "Album", "2026-09-15"), group("Soon1", "Album", "2026-10-20"),
+		group("Soon2", "Album", "2026-10-25"), group("SoonSingle", "Single", "2026-10-26"))
+	if err := s.pushPending(context.Background(), later); err != nil {
+		t.Fatal(err)
+	}
+	if fake.count() != 1 || !strings.HasPrefix(fake.messages[0]["message"].(string), "Soon2\nUpcoming album") {
+		t.Fatalf("expected only upcoming album pushed, got %v", fake.messages)
+	}
+
+	// With Upcoming only: upcoming single is pushed, non-upcoming album is skipped.
+	s.applyConfig(model.Config{Ntfy: model.NtfyConfig{Enabled: true, Server: srv.URL, Topic: "releases",
+		Types: []string{"Upcoming"}, Since: enabled}})
+	evenLater := later.Add(time.Hour)
+	apply(evenLater, group("Base", "Album", "2026-09-15"), group("Soon1", "Album", "2026-10-20"),
+		group("Soon2", "Album", "2026-10-25"), group("SoonSingle", "Single", "2026-10-26"),
+		group("OutNow", "Album", "2026-10-05"), group("SoonSingle2", "Single", "2026-10-27"))
+	if err := s.pushPending(context.Background(), evenLater); err != nil {
+		t.Fatal(err)
+	}
+	if fake.count() != 2 || !strings.HasPrefix(fake.messages[1]["message"].(string), "SoonSingle2\nUpcoming single") {
+		t.Fatalf("expected only upcoming single pushed, got %v", fake.messages)
+	}
+}

@@ -64,7 +64,7 @@ func (s *Server) handleDumpCheck(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusAccepted, s.watcher.View())
 }
 
-// notificationTypes reads ?types=Album,EP,Single; absent means all types.
+// notificationTypes reads ?types=Album,EP,Single,Upcoming; absent means all types.
 func notificationTypes(r *http.Request) ([]string, error) {
 	raw := r.URL.Query().Get("types")
 	if raw == "" {
@@ -73,10 +73,10 @@ func notificationTypes(r *http.Request) ([]string, error) {
 	var types []string
 	for _, t := range strings.Split(raw, ",") {
 		switch t {
-		case "Album", "EP", "Single":
+		case "Album", "EP", "Single", "Upcoming":
 			types = append(types, t)
 		default:
-			return nil, errors.New("types must be a comma-separated list of Album, EP and Single")
+			return nil, errors.New("types must be a comma-separated list of Album, EP, Single and Upcoming")
 		}
 	}
 	return types, nil
@@ -146,12 +146,25 @@ func (s *Server) handleReleaseCheck(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleReadNotification(w http.ResponseWriter, r *http.Request) {
+	s.handleSetNotificationUnread(w, r, false)
+}
+
+func (s *Server) handleUnreadNotification(w http.ResponseWriter, r *http.Request) {
+	s.handleSetNotificationUnread(w, r, true)
+}
+
+func (s *Server) handleSetNotificationUnread(w http.ResponseWriter, r *http.Request, unread bool) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, "invalid notification id")
 		return
 	}
-	found, err := s.store.ReadNotification(id)
+	var found bool
+	if unread {
+		found, err = s.store.UnreadNotification(id)
+	} else {
+		found, err = s.store.ReadNotification(id)
+	}
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return

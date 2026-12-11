@@ -248,6 +248,37 @@ func TestNotificationTypeFilter(t *testing.T) {
 	if _, unread, _ := s.Notifications(now, nil); unread != 2 {
 		t.Fatalf("reading singles touched other types: unread = %d", unread)
 	}
+
+	// Second dump introduces upcoming releases (Album + Single).
+	upAlbum := watchGroup("up-album", "2026-09-20")
+	upSingle := watchGroup("up-single", "2026-09-21")
+	upSingle.PrimaryType = "Single"
+	if err := s.ApplyDump(context.Background(), map[string]bool{"artist": true},
+		map[string][]model.ReleaseGroup{"artist": {watchGroup("album", "2026-09-01"), ep, single, upAlbum, upSingle}}, now, time.UTC); err != nil {
+		t.Fatal(err)
+	}
+	// Album+EP without Upcoming excludes upcoming announcements.
+	if ns, unread, err := s.Notifications(now, []string{"Album", "EP"}); err != nil || len(ns) != 2 || unread != 2 {
+		t.Fatalf("without Upcoming should hide upcoming: %+v unread=%d err=%v", ns, unread, err)
+	}
+	// Album+EP+Upcoming includes upcoming Album but still excludes upcoming Single.
+	if ns, unread, err := s.Notifications(now, []string{"Album", "EP", "Upcoming"}); err != nil || len(ns) != 3 || unread != 3 || ns[0].ReleaseID != "up-album" {
+		t.Fatalf("with Upcoming should include upcoming album only: %+v unread=%d err=%v", ns, unread, err)
+	}
+	// Upcoming alone returns all upcoming notifications regardless of primary type.
+	if ns, unread, err := s.Notifications(now, []string{"Upcoming"}); err != nil || len(ns) != 2 || unread != 2 {
+		t.Fatalf("Upcoming alone: %+v unread=%d err=%v", ns, unread, err)
+	}
+	// Marking Upcoming read leaves non-upcoming unread intact.
+	if err := s.ReadNotifications(now, []string{"Upcoming"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, unread, _ := s.Notifications(now, []string{"Upcoming"}); unread != 0 {
+		t.Fatalf("upcoming still unread: %d", unread)
+	}
+	if _, unread, _ := s.Notifications(now, []string{"Album", "EP"}); unread != 2 {
+		t.Fatalf("reading upcoming touched non-upcoming: unread=%d", unread)
+	}
 }
 
 func TestReadSingleNotification(t *testing.T) {
@@ -267,5 +298,15 @@ func TestReadSingleNotification(t *testing.T) {
 	ns, unread, _ := s.Notifications(now, nil)
 	if unread != 1 || ns[0].Unread || !ns[1].Unread {
 		t.Fatalf("after reading one: %+v unread=%d", ns, unread)
+	}
+	if found, err := s.UnreadNotification(ns[0].ID); err != nil || !found {
+		t.Fatalf("unread: %v %v", found, err)
+	}
+	if found, _ := s.UnreadNotification(99999); found {
+		t.Fatal("unknown id reported found on unread")
+	}
+	ns, unread, _ = s.Notifications(now, nil)
+	if unread != 2 || !ns[0].Unread || !ns[1].Unread {
+		t.Fatalf("after marking unread: %+v unread=%d", ns, unread)
 	}
 }
