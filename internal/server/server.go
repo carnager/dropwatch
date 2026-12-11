@@ -115,11 +115,17 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/notifications/{id}/unread", s.handleUnreadNotification)
 	mux.HandleFunc("GET /api/config", func(w http.ResponseWriter, r *http.Request) {
 		cfg := s.config()
+		karmaURL := ""
+		if cfg.Karma.Enabled {
+			karmaURL = cfg.Karma.LinkURL()
+		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"mpd":      cfg.MPD.Enabled,
 			"subsonic": cfg.Subsonic.Enabled,
 			"melody":   cfg.Melody.Enabled,
 			"discogs":  s.dc() != nil,
+			"karma":    cfg.Karma.Enabled,
+			"karmaUrl": karmaURL,
 			"version":  s.version,
 		})
 	})
@@ -127,6 +133,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/settings", s.handlePutSettings)
 	mux.HandleFunc("POST /api/sources/{name}/test", s.handleTestSource)
 	mux.HandleFunc("POST /api/ntfy/test", s.handleNtfyTest)
+	mux.HandleFunc("POST /api/karma/test", s.handleKarmaTest)
+	mux.HandleFunc("GET /api/karma/wishes", s.handleKarmaWishes)
+	mux.HandleFunc("POST /api/karma/search", s.handleKarmaSearch)
+	mux.HandleFunc("POST /api/karma/wish", s.handleKarmaWish)
 	mux.HandleFunc("GET /api/auth", s.handleAuthState)
 	mux.HandleFunc("POST /api/auth/setup", s.handleAuthSetup)
 	mux.HandleFunc("POST /api/auth/login", s.handleLogin)

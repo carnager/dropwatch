@@ -148,6 +148,11 @@ day. They appear in the web UI and can also be pushed to
 with an access token or user and password. Up to five arrive one by one, more
 as a single summary.
 
+If you run [Karma](https://github.com/carnager/karma) (settings → karma),
+dropwatch adds **Search** and **Wish** buttons to new releases and missing
+releases on artist pages, and can optionally add matching new releases to
+Karma's wishlist automatically.
+
 Optionally, dropwatch can also process the MusicBrainz release dump (about
 21 GB, streamed and not stored). It adds the title and ID of every edition of
 the albums you track, so reissue titles and release IDs from Subsonic or melody
@@ -184,8 +189,12 @@ no credentials), so a page opened as a local file can read it with either token.
 | POST | `/api/dumps/check` | check for a new release-group dump |
 | PUT | `/api/dumps/releases` | `{"enabled": true, "intervalDays": 30}` |
 | POST | `/api/dumps/releases/check` | download release titles |
-| GET, PUT | `/api/settings` | sources, Discogs and ntfy; secrets are write-only |
+| GET, PUT | `/api/settings` | sources, Discogs, ntfy and Karma; secrets are write-only |
 | POST | `/api/ntfy/test` | send a test push |
+| POST | `/api/karma/test` | test the Karma connection |
+| GET | `/api/karma/wishes` | Karma's wishlist |
+| POST | `/api/karma/search` | start a Karma search (`{"artist", "title"}` or `{"query"}`) |
+| POST | `/api/karma/wish` | add to Karma's wishlist (`{"artist", "title"}` or `{"query"}`, optional `"lossless"`) |
 
 ```sh
 auth="Authorization: Bearer $TOKEN"

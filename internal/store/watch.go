@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS release_notifications (
 	available_at TEXT NOT NULL,
 	unread INTEGER NOT NULL DEFAULT 1,
 	pushed_at TEXT,
+	wished_at TEXT,
 	UNIQUE (rg_id, kind)
 );
 CREATE INDEX IF NOT EXISTS idx_notification_due ON release_notifications(available_at);
@@ -405,11 +406,21 @@ func (s *Store) setNotificationUnread(id int64, unread bool) (bool, error) {
 // addPushedColumn adds release_notifications.pushed_at to databases created
 // before push notifications existed.
 func addPushedColumn(db *sql.DB) error {
+	return addNotificationColumn(db, "pushed_at")
+}
+
+// addWishedColumn adds release_notifications.wished_at to databases created
+// before Karma auto-wishlist support existed.
+func addWishedColumn(db *sql.DB) error {
+	return addNotificationColumn(db, "wished_at")
+}
+
+func addNotificationColumn(db *sql.DB, col string) error {
 	var n int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('release_notifications') WHERE name = 'pushed_at'`).Scan(&n); err != nil || n > 0 {
+	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('release_notifications') WHERE name = ?`, col).Scan(&n); err != nil || n > 0 {
 		return err
 	}
-	_, err := db.Exec(`ALTER TABLE release_notifications ADD COLUMN pushed_at TEXT`)
+	_, err := db.Exec(`ALTER TABLE release_notifications ADD COLUMN ` + col + ` TEXT`)
 	return err
 }
 
@@ -417,9 +428,20 @@ func addPushedColumn(db *sql.DB) error {
 // became due at or after since (when pushing was switched on), oldest first.
 // Releases already owned or ignored are left out.
 func (s *Store) PendingPushes(now, since time.Time) ([]model.ReleaseNotification, error) {
+	return s.pendingNotifications("pushed_at", now, since)
+}
+
+// PendingWishes returns due notifications that haven't been added to Karma's
+// wishlist yet and became due at or after since, oldest first. Releases
+// already owned or ignored are left out.
+func (s *Store) PendingWishes(now, since time.Time) ([]model.ReleaseNotification, error) {
+	return s.pendingNotifications("wished_at", now, since)
+}
+
+func (s *Store) pendingNotifications(col string, now, since time.Time) ([]model.ReleaseNotification, error) {
 	rows, err := s.db.Query(`SELECT n.id, n.artist_id, a.name, n.rg_id, n.title, n.release_date, n.kind, `+notificationType+`, n.unread
 		FROM release_notifications n JOIN artists a ON a.id = n.artist_id
-		WHERE n.pushed_at IS NULL AND n.available_at <= ? AND n.available_at >= ? AND `+notDismissed+`
+		WHERE n.`+col+` IS NULL AND n.available_at <= ? AND n.available_at >= ? AND `+notDismissed+`
 		ORDER BY n.available_at, n.id`, now.UTC().Format(time.RFC3339), since.UTC().Format(time.RFC3339))
 	if err != nil {
 		return nil, err
@@ -439,6 +461,16 @@ func (s *Store) PendingPushes(now, since time.Time) ([]model.ReleaseNotification
 // MarkPushed records that these notifications were pushed (or deliberately
 // skipped), so they are never sent again.
 func (s *Store) MarkPushed(ids []int64, now time.Time) error {
+	return s.markNotifications("pushed_at", ids, now)
+}
+
+// MarkWished records that these notifications were added to Karma's wishlist
+// (or deliberately skipped), so they are never sent again.
+func (s *Store) MarkWished(ids []int64, now time.Time) error {
+	return s.markNotifications("wished_at", ids, now)
+}
+
+func (s *Store) markNotifications(col string, ids []int64, now time.Time) error {
 	if len(ids) == 0 {
 		return nil
 	}
@@ -449,7 +481,7 @@ func (s *Store) MarkPushed(ids []int64, now time.Time) error {
 	defer tx.Rollback()
 	stamp := now.UTC().Format(time.RFC3339)
 	for _, id := range ids {
-		if _, err := tx.Exec(`UPDATE release_notifications SET pushed_at = ? WHERE id = ?`, stamp, id); err != nil {
+		if _, err := tx.Exec(`UPDATE release_notifications SET `+col+` = ? WHERE id = ?`, stamp, id); err != nil {
 			return err
 		}
 	}

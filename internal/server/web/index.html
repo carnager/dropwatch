@@ -838,6 +838,20 @@
     background: var(--accent-tint);
     border-color: var(--accent-line);
   }
+  .rrow .st .karma-acts {
+    margin-right: .25rem;
+  }
+  .btn.wished,
+  .rrow .st button.wished {
+    color: var(--owned);
+    background: var(--owned-tint);
+    border-color: var(--owned-line);
+  }
+  .karma-acts {
+    display: inline-flex;
+    align-items: center;
+    gap: .28rem;
+  }
 
   /* ---------- new releases (notifications) ---------- */
   .nrow {
@@ -922,6 +936,7 @@
     align-items: center;
     gap: .32rem;
     white-space: nowrap;
+    flex-wrap: wrap;
   }
   .nactions .triage {
     display: inline-flex;
@@ -1406,6 +1421,7 @@
             <button type="button" class="tab set-tab on" data-tab="library">Library</button>
             <button type="button" class="tab set-tab" data-tab="musicbrainz">MusicBrainz</button>
             <button type="button" class="tab set-tab" data-tab="push">Push</button>
+            <button type="button" class="tab set-tab" data-tab="karma">Karma</button>
             <button type="button" class="tab set-tab" data-tab="account">Account</button>
             <button type="button" class="tab set-tab" data-tab="about">About</button>
           </div>
@@ -1547,6 +1563,33 @@
           <p class="hint">Anyone who knows a topic name on ntfy.sh can read it, so pick one that's hard to guess, or use your own server with an access token. With “Link to” set, tapping a push opens the release in dropwatch.</p>
         </section>
 
+        <section id="tab-karma" class="settab hidden">
+          <form id="karmaForm" autocomplete="off">
+            <div class="section-head"><h2>Karma</h2><span class="agg" id="karmaAgg"></span></div>
+            <div class="ledger ledger-pad">
+              <label class="field"><span>Enable</span><span><input type="checkbox" id="karmaEnabled"> connect to Karma</span></label>
+              <label class="field"><span>Server</span><div class="field-control"><input type="url" id="karmaUrl" placeholder="http://127.0.0.1:5030"></div></label>
+              <label class="field"><span>API token</span><div class="field-control"><input type="password" id="karmaToken" autocomplete="new-password" data-1p-ignore data-lpignore="true" data-bwignore></div></label>
+              <label class="field"><span>Web URL</span><div class="field-control"><input type="url" id="karmaWebUrl" placeholder="same as server (optional)"></div></label>
+              <label class="field"><span>Wishlist</span><span><input type="checkbox" id="karmaLossless"> lossless files only</span></label>
+            </div>
+
+            <div class="section-head"><h2>Automatic wishlist</h2></div>
+            <div class="ledger ledger-pad">
+              <label class="field"><span>Auto-add</span><span><input type="checkbox" id="karmaAutoWish"> add new releases to Karma's wishlist</span></label>
+              <div class="field"><span>Types</span><div class="days" id="karmaTypes"><button type="button" class="toggle on" data-t="Album">Albums</button><button type="button" class="toggle on" data-t="EP">EPs</button><button type="button" class="toggle" data-t="Single">Singles</button><button type="button" class="toggle" data-t="Upcoming">Upcoming</button></div></div>
+            </div>
+
+            <div class="savebar">
+              <button type="submit" class="btn solid sm" id="saveKarma" disabled>Save</button>
+              <button type="button" class="btn sm" id="testKarma">Test connection</button>
+              <span class="note-inline" id="karmaMessage" role="status"></span>
+            </div>
+          </form>
+          <p class="hint">Print your token with <code>karmad token</code>. When enabled, <strong>Search</strong> and <strong>Wish</strong> buttons appear on new releases and missing releases on artist pages. Set <strong>Web URL</strong> if your browser reaches Karma at a different address than dropwatch does.</p>
+          <p class="hint">With automatic wishlist turned on, matching new releases are added when a dump check finds them and upcoming releases on release day (unless already owned or ignored).</p>
+        </section>
+
         <section id="tab-account" class="settab hidden">
           <div class="section-head"><h2>Account</h2></div>
           <div class="ledger">
@@ -1677,11 +1720,21 @@ function setNote(text) {
   const banner = $("noteBanner");
   if (!text) {
     banner.classList.add("hidden");
-    $("note").textContent = "";
+    $("note").replaceChildren();
     return;
   }
   $("note").textContent = text;
   banner.classList.remove("hidden");
+}
+function setNoteLink(prefix, url, label) {
+  const msg = $("note");
+  msg.replaceChildren(prefix);
+  const a = el("a", "", label);
+  a.href = url;
+  a.target = "_blank";
+  a.rel = "noopener";
+  msg.appendChild(a);
+  $("noteBanner").classList.remove("hidden");
 }
 $("dismissNote").onclick = () => setNote("");
 
@@ -1772,6 +1825,7 @@ function route() {
     if (!currentArtist || currentArtist.id !== id) {
       loadArtist({ id, name: artistNames[id] || "…" });
     }
+    if (karmaEnabled) loadKarmaWishes();
     return;
   }
   if (hash === "settings" || hash.startsWith("settings/")) {
@@ -1782,7 +1836,10 @@ function route() {
   render(VIEWS.includes(hash) ? hash : "artists");
   if (currentView === "artists") loadArtists();
   if (currentView === "library") loadLibrary();
-  if (currentView === "notifications") loadNotifications();
+  if (currentView === "notifications") {
+    loadNotifications();
+    if (karmaEnabled) loadKarmaWishes();
+  }
 }
 window.addEventListener("hashchange", route);
 
@@ -2114,6 +2171,9 @@ function releaseRow(r) {
   row.appendChild(el("span", "src",
     (r.sources || []).map(s => s === "musicbrainz" ? "mb" : "dc").join(" · ")));
   const st = el("span", "st");
+  if (karmaEnabled && r.missing && currentArtist) {
+    st.appendChild(karmaButtons(currentArtist.name, r.title, ""));
+  }
   st.appendChild(stateButton(r, "Owned", "owned"));
   st.appendChild(stateButton(r, "Ignore", "ignored"));
   row.appendChild(st);
@@ -2268,6 +2328,106 @@ $("untrack").onclick = async () => {
   }
 };
 
+/* ---------- karma actions ---------- */
+
+let karmaEnabled = false;
+let karmaWebUrl = "";
+const karmaWishes = new Map();
+
+function karmaQueryKey(artist, title) {
+  return `${artist} ${title}`.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+function karmaWishUrl(id) {
+  return id ? `${karmaWebUrl}/#/wishlist/${id}` : `${karmaWebUrl}/#/wishlist`;
+}
+
+async function loadKarmaWishes() {
+  if (!karmaEnabled) {
+    karmaWishes.clear();
+    return;
+  }
+  try {
+    const d = await api("/api/karma/wishes");
+    karmaWishes.clear();
+    if (d.webUrl) karmaWebUrl = d.webUrl;
+    for (const w of d.wishes || []) {
+      const key = (w.query || "").trim().replace(/\s+/g, " ").toLowerCase();
+      if (key) karmaWishes.set(key, w.id);
+    }
+    if (currentView === "notifications") renderNotifications();
+    if (currentView === "artist" && currentArtist) renderReleases();
+  } catch {
+    // Karma may be stopped or unreachable; keep dropwatch usable.
+  }
+}
+
+function karmaButtons(artist, title, btnCls) {
+  const wrap = el("span", "karma-acts");
+  const key = karmaQueryKey(artist, title);
+
+  const searchBtn = el("button", btnCls, "Search");
+  searchBtn.type = "button";
+  searchBtn.title = "Search in Karma";
+  searchBtn.onclick = async (e) => {
+    e.stopPropagation();
+    const win = window.open("about:blank", "_blank");
+    if (win) win.opener = null;
+    searchBtn.disabled = true;
+    searchBtn.textContent = "Searching…";
+    try {
+      const res = await api("/api/karma/search", jsonBody("POST", { artist, title }));
+      if (win && !win.closed) {
+        win.location.href = res.url;
+      } else {
+        setNoteLink(`Karma search started for ${artist} — ${title}: `, res.url, "Open in Karma →");
+      }
+    } catch (err) {
+      if (win && !win.closed) win.close();
+      setNote("Karma search failed: " + err.message);
+    } finally {
+      searchBtn.disabled = false;
+      searchBtn.textContent = "Search";
+    }
+  };
+
+  const wishBtn = el("button", btnCls, "Wish");
+  wishBtn.type = "button";
+  const applyWished = (wishId, url) => {
+    wishBtn.textContent = "Wished ✓";
+    wishBtn.classList.add("wished");
+    wishBtn.title = "On Karma wishlist — click to open in Karma";
+    wishBtn.onclick = (e) => {
+      e.stopPropagation();
+      window.open(url || karmaWishUrl(wishId), "_blank", "noopener");
+    };
+  };
+  if (karmaWishes.has(key)) {
+    applyWished(karmaWishes.get(key));
+  } else {
+    wishBtn.title = "Add to Karma wishlist";
+    wishBtn.onclick = async (e) => {
+      e.stopPropagation();
+      wishBtn.disabled = true;
+      wishBtn.textContent = "Adding…";
+      try {
+        const res = await api("/api/karma/wish", jsonBody("POST", { artist, title }));
+        const id = res.wish?.id || 0;
+        karmaWishes.set(key, id);
+        applyWished(id, res.url);
+      } catch (err) {
+        wishBtn.textContent = "Wish";
+        setNote("Karma wishlist failed: " + err.message);
+      } finally {
+        wishBtn.disabled = false;
+      }
+    };
+  }
+
+  wrap.append(searchBtn, wishBtn);
+  return wrap;
+}
+
 /* ---------- sync controls ---------- */
 
 let syncPolling = false;
@@ -2276,6 +2436,18 @@ async function initSyncControls() {
   let c;
   try { c = await api("/api/config"); } catch { return; }
   $("railVersion").textContent = c.version ? "v" + c.version.replace(/^v/, "") : "";
+  const prevKarma = karmaEnabled;
+  karmaEnabled = !!c.karma;
+  karmaWebUrl = c.karmaUrl || "";
+  if (karmaEnabled) {
+    loadKarmaWishes();
+  } else {
+    karmaWishes.clear();
+  }
+  if (prevKarma !== karmaEnabled) {
+    if (currentView === "notifications") renderNotifications();
+    if (currentView === "artist" && currentArtist) renderReleases();
+  }
   const providers = ["mpd", "subsonic", "melody"].filter(p => c[p]);
   const box = $("syncControls");
   box.replaceChildren();
@@ -2349,7 +2521,7 @@ async function initSyncControls() {
 
 /* ---------- settings ---------- */
 
-const SETTINGS_TABS = ["library", "musicbrainz", "push", "account", "about"];
+const SETTINGS_TABS = ["library", "musicbrainz", "push", "karma", "account", "about"];
 let settingsTab = "library";
 
 function showSettingsTab(name) {
@@ -2358,7 +2530,7 @@ function showSettingsTab(name) {
   document.querySelectorAll(".set-tab").forEach(p => p.classList.toggle("on", p.dataset.tab === settingsTab));
   if (settingsTab === "library") loadSettings();
   if (settingsTab === "musicbrainz") loadDumpSettings();
-  if (settingsTab === "account" || settingsTab === "push") loadSettings();
+  if (settingsTab === "account" || settingsTab === "push" || settingsTab === "karma") loadSettings();
   if (settingsTab === "about") {
     api("/api/config").then(c => { $("aboutVersion").textContent = c.version || "unknown"; }).catch(() => {});
   }
@@ -2471,6 +2643,7 @@ function renderSettings(data) {
   if (ran && auto.lastError) $("autoSyncError").append(el("span", "err", "last automatic sync failed: " + auto.lastError));
   secretField($("discogsToken"), "discogs", c.discogs.tokenSet, "token");
   if (!ntfyDirty) renderNtfy(c.ntfy);
+  if (!karmaDirty) renderKarma(c.karma);
   $("tokenWhere").textContent = data.apiTokenSet ? "active" : "none";
   $("revokeToken").classList.toggle("hidden", !data.apiTokenSet);
   $("newToken").textContent = data.apiTokenSet ? "Replace" : "Create";
@@ -2623,6 +2796,77 @@ $("testNtfy").onclick = async () => {
     $("ntfyMessage").textContent = err.message;
   } finally {
     $("testNtfy").disabled = false;
+  }
+};
+
+/* karma */
+
+let karmaDirty = false;
+
+function markKarmaDirty() {
+  karmaDirty = true;
+  $("saveKarma").disabled = false;
+  $("karmaMessage").textContent = "unsaved changes";
+}
+
+function renderKarma(k) {
+  $("karmaEnabled").checked = k.enabled;
+  $("karmaUrl").value = k.url || "";
+  $("karmaWebUrl").value = k.webUrl || "";
+  $("karmaLossless").checked = !!k.lossless;
+  $("karmaAutoWish").checked = !!k.autoWish;
+  secretField($("karmaToken"), "karma-token", k.tokenSet, "token", markKarmaDirty);
+  const types = k.types.length ? k.types : ["Album", "EP"];
+  document.querySelectorAll("#karmaTypes .toggle").forEach(p => p.classList.toggle("on", types.includes(p.dataset.t)));
+  $("karmaAgg").textContent = k.enabled ? (k.autoWish ? "on · auto-wishlist" : "on") : "off";
+  karmaDirty = false;
+  $("saveKarma").disabled = true;
+}
+
+function karmaUpdate() {
+  const secret = (key, input) => input.value !== "" ? input.value : (clearedSecrets.has(key) ? "" : undefined);
+  return { karma: {
+    enabled: $("karmaEnabled").checked,
+    url: $("karmaUrl").value.trim(),
+    webUrl: $("karmaWebUrl").value.trim(),
+    token: secret("karma-token", $("karmaToken")),
+    lossless: $("karmaLossless").checked,
+    autoWish: $("karmaAutoWish").checked,
+    types: Array.from(document.querySelectorAll("#karmaTypes .toggle.on"), p => p.dataset.t),
+  } };
+}
+
+$("karmaForm").oninput = markKarmaDirty;
+document.querySelectorAll("#karmaTypes .toggle").forEach(p => {
+  p.onclick = () => { p.classList.toggle("on"); markKarmaDirty(); };
+});
+
+$("karmaForm").onsubmit = async e => {
+  e.preventDefault();
+  $("saveKarma").disabled = true;
+  try {
+    const data = await api("/api/settings", jsonBody("PUT", karmaUpdate()));
+    karmaDirty = false;
+    renderKarma(data.config.karma);
+    $("karmaMessage").textContent = "saved";
+    initSyncControls();
+  } catch (err) {
+    $("saveKarma").disabled = false;
+    $("karmaMessage").textContent = err.message;
+  }
+};
+
+$("testKarma").onclick = async () => {
+  $("testKarma").disabled = true;
+  $("karmaMessage").textContent = "connecting…";
+  try {
+    const st = await api("/api/karma/test", jsonBody("POST", karmaUpdate()));
+    const detail = [st.username, st.connection].filter(Boolean).join(" · ");
+    $("karmaMessage").textContent = detail ? `connected (${detail})` : "connected";
+  } catch (err) {
+    $("karmaMessage").textContent = err.message;
+  } finally {
+    $("testKarma").disabled = false;
   }
 };
 
@@ -2904,7 +3148,9 @@ function buildNotificationRow(n) {
   readBtn.type = "button";
   readBtn.onclick = () => n.unread ? markNotificationRead(n.id) : markNotificationUnread(n.id);
 
-  actions.append(triage, readBtn);
+  actions.append(triage);
+  if (karmaEnabled) actions.append(karmaButtons(n.artistName, n.title, "btn xs"));
+  actions.append(readBtn);
   row.appendChild(actions);
   return row;
 }

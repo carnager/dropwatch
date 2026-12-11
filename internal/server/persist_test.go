@@ -52,6 +52,11 @@ func TestSettingsSurviveRestart(t *testing.T) {
 		"discogs":{"token":"dctoken"},"sync":{"intervalHours":6}}`)
 	put("/api/settings", `{"ntfy":{"enabled":true,"server":"https://ntfy.example","topic":"releases","token":"ntfytk",
 		"user":"","types":["Album","EP"],"linkUrl":"https://dw.example"}}`)
+	put("/api/settings", `{"karma":{"enabled":true,"url":"http://127.0.0.1:5030","webUrl":"https://karma.example","token":"karmatk",
+		"lossless":true,"autoWish":true,"types":["Album","EP"]}}`)
+	// Saving Karma again without touching token keeps it.
+	put("/api/settings", `{"karma":{"enabled":true,"url":"http://127.0.0.1:5030","webUrl":"https://karma.example",
+		"lossless":true,"autoWish":true,"types":["Album","EP"]}}`)
 	// Saving the library tab again without touching passwords keeps them.
 	put("/api/settings", `{"mpd":{"enabled":false,"address":"mpd.local"},
 		"subsonic":{"enabled":true,"url":"https://nav.example","user":"rasi"},
@@ -79,6 +84,11 @@ func TestSettingsSurviveRestart(t *testing.T) {
 	if !n.Enabled || n.Server != "https://ntfy.example" || n.Topic != "releases" || n.Token != "ntfytk" ||
 		len(n.Types) != 2 || n.LinkURL != "https://dw.example" || n.Since.IsZero() {
 		t.Fatalf("ntfy after restart: %+v", n)
+	}
+	k := cfg.Karma
+	if !k.Enabled || k.URL != "http://127.0.0.1:5030" || k.WebURL != "https://karma.example" || k.Token != "karmatk" ||
+		!k.Lossless || !k.AutoWish || len(k.Types) != 2 || k.Since.IsZero() {
+		t.Fatalf("karma after restart: %+v", k)
 	}
 	view := w.View()
 	if !view.Schedule.Enabled || view.Schedule.Time != "04:30" || view.Schedule.Timezone != "Europe/Berlin" || len(view.Schedule.Days) != 2 ||

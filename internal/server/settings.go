@@ -58,6 +58,9 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 	if cfg.Ntfy.Enabled && !old.Ntfy.Enabled {
 		cfg.Ntfy.Since = time.Now() // push what becomes due from now on, not the backlog
 	}
+	if cfg.Karma.Enabled && cfg.Karma.AutoWish && !(old.Karma.Enabled && old.Karma.AutoWish) {
+		cfg.Karma.Since = time.Now() // wishlist what becomes due from now on, not the backlog
+	}
 	if err := s.store.SaveConfig(cfg); err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return

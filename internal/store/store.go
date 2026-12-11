@@ -34,6 +34,9 @@ func Open(path string) (*Store, error) {
 	if err := addPushedColumn(db); err != nil {
 		return nil, err
 	}
+	if err := addWishedColumn(db); err != nil {
+		return nil, err
+	}
 	st := &Store{db: db}
 	if err := st.dropGuestAliases(); err != nil {
 		return nil, err

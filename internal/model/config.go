@@ -16,6 +16,7 @@ type Config struct {
 	Melody   MelodyConfig   `json:"melody"`
 	Discogs  DiscogsConfig  `json:"discogs"`
 	Ntfy     NtfyConfig     `json:"ntfy"`
+	Karma    KarmaConfig    `json:"karma"`
 	Sync     SyncConfig     `json:"sync"`
 }
 
@@ -53,10 +54,14 @@ func (n NtfyConfig) ServerURL() string {
 // Album/EP/Single select primary types; Upcoming enables kind="upcoming"
 // announcements (or matches any upcoming release when selected alone).
 func (n NtfyConfig) Wants(rn ReleaseNotification) bool {
+	return matchNotificationTypes(n.Types, rn)
+}
+
+func matchNotificationTypes(types []string, rn ReleaseNotification) bool {
 	hasPrimary := false
 	wantPrimary := false
 	wantUpcoming := false
-	for _, t := range n.Types {
+	for _, t := range types {
 		if t == "Upcoming" {
 			wantUpcoming = true
 		} else {
@@ -73,6 +78,37 @@ func (n NtfyConfig) Wants(rn ReleaseNotification) bool {
 		return false
 	}
 	return rn.Kind != "upcoming" || wantUpcoming
+}
+
+// KarmaConfig connects to a Karma Soulseek daemon (karmad) for searching and
+// wishlisting releases, and optionally auto-wishlisting new releases.
+type KarmaConfig struct {
+	Enabled  bool     `json:"enabled"`
+	URL      string   `json:"url"`
+	WebURL   string   `json:"webUrl"` // optional browser URL; defaults to URL
+	Token    string   `json:"token,omitempty"`
+	Lossless bool     `json:"lossless"`
+	AutoWish bool     `json:"autoWish"`
+	Types    []string `json:"types"` // Album, EP, Single, Upcoming
+	// Since is when auto-wishlisting was switched on; earlier notifications
+	// are not added, so enabling it doesn't flood Karma with the backlog.
+	Since time.Time `json:"since"`
+}
+
+func (k KarmaConfig) ServerURL() string {
+	return strings.TrimRight(k.URL, "/")
+}
+
+func (k KarmaConfig) LinkURL() string {
+	if k.WebURL != "" {
+		return strings.TrimRight(k.WebURL, "/")
+	}
+	return k.ServerURL()
+}
+
+// Wants reports whether a notification matches the configured auto-wish Types.
+func (k KarmaConfig) Wants(rn ReleaseNotification) bool {
+	return matchNotificationTypes(k.Types, rn)
 }
 
 type MPDConfig struct {
@@ -144,6 +180,27 @@ func (c Config) Validate() error {
 			return fmt.Errorf("the dropwatch address must be an http(s) URL")
 		}
 	}
+	if c.Karma.Enabled {
+		if u, err := url.Parse(c.Karma.ServerURL()); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return fmt.Errorf("Karma needs an http(s) URL")
+		}
+		if c.Karma.Token == "" {
+			return fmt.Errorf("Karma needs an API token")
+		}
+		if c.Karma.AutoWish && len(c.Karma.Types) == 0 {
+			return fmt.Errorf("choose at least one release type to add to Karma's wishlist")
+		}
+	}
+	if c.Karma.WebURL != "" {
+		if u, err := url.Parse(c.Karma.WebURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return fmt.Errorf("the Karma web address must be an http(s) URL")
+		}
+	}
+	for _, t := range c.Karma.Types {
+		if !slices.Contains(NotificationTypes, t) {
+			return fmt.Errorf("unknown release type %q", t)
+		}
+	}
 	return nil
 }
 
@@ -179,6 +236,15 @@ type PublicConfig struct {
 		Types       []string `json:"types"`
 		LinkURL     string   `json:"linkUrl"`
 	} `json:"ntfy"`
+	Karma struct {
+		Enabled  bool     `json:"enabled"`
+		URL      string   `json:"url"`
+		WebURL   string   `json:"webUrl"`
+		TokenSet bool     `json:"tokenSet"`
+		Lossless bool     `json:"lossless"`
+		AutoWish bool     `json:"autoWish"`
+		Types    []string `json:"types"`
+	} `json:"karma"`
 	Sync SyncConfig `json:"sync"`
 }
 
@@ -194,6 +260,12 @@ func (c Config) Public() PublicConfig {
 	p.Ntfy.Types = n.Types
 	if p.Ntfy.Types == nil {
 		p.Ntfy.Types = []string{}
+	}
+	k := c.Karma
+	p.Karma.Enabled, p.Karma.URL, p.Karma.WebURL, p.Karma.TokenSet = k.Enabled, k.URL, k.WebURL, k.Token != ""
+	p.Karma.Lossless, p.Karma.AutoWish, p.Karma.Types = k.Lossless, k.AutoWish, k.Types
+	if p.Karma.Types == nil {
+		p.Karma.Types = []string{}
 	}
 	p.Sync = c.Sync
 	return p
@@ -232,6 +304,15 @@ type ConfigUpdate struct {
 		Types    []string `json:"types"`
 		LinkURL  string   `json:"linkUrl"`
 	} `json:"ntfy"`
+	Karma *struct {
+		Enabled  bool     `json:"enabled"`
+		URL      string   `json:"url"`
+		WebURL   string   `json:"webUrl"`
+		Token    *string  `json:"token"`
+		Lossless bool     `json:"lossless"`
+		AutoWish bool     `json:"autoWish"`
+		Types    []string `json:"types"`
+	} `json:"karma"`
 	Sync *SyncConfig `json:"sync"`
 }
 
@@ -260,6 +341,11 @@ func (u ConfigUpdate) Apply(c Config) Config {
 		c.Ntfy = NtfyConfig{Enabled: n.Enabled, Server: strings.TrimSpace(n.Server), Topic: strings.TrimSpace(n.Topic),
 			Token: keep(c.Ntfy.Token, n.Token), User: strings.TrimSpace(n.User), Password: keep(c.Ntfy.Password, n.Password),
 			Types: n.Types, LinkURL: strings.TrimRight(strings.TrimSpace(n.LinkURL), "/"), Since: c.Ntfy.Since}
+	}
+	if k := u.Karma; k != nil {
+		c.Karma = KarmaConfig{Enabled: k.Enabled, URL: strings.TrimRight(strings.TrimSpace(k.URL), "/"),
+			WebURL: strings.TrimRight(strings.TrimSpace(k.WebURL), "/"), Token: keep(c.Karma.Token, k.Token),
+			Lossless: k.Lossless, AutoWish: k.AutoWish, Types: k.Types, Since: c.Karma.Since}
 	}
 	if u.Sync != nil {
 		c.Sync = *u.Sync
