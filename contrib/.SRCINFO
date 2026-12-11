@@ -1,6 +1,6 @@
 pkgbase = dropwatch-music
 	pkgdesc = Shows which albums by the artists in your music library you are missing
-	pkgver = 0.1.8
+	pkgver = 0.1.9
 	pkgrel = 1
 	url = https://github.com/carnager/dropwatch
 	arch = x86_64
@@ -12,7 +12,7 @@ pkgbase = dropwatch-music
 	depends = xz
 	conflicts = dropwatch
 	backup = etc/dropwatch.env
-	source = dropwatch-0.1.8.tar.gz::https://github.com/carnager/dropwatch/archive/v0.1.8.tar.gz
-	sha256sums = e8482a303cecebf2b023a28b8ca4fc61152d954199d4bfc2182af1147ae45548
+	source = dropwatch-0.1.9.tar.gz::https://github.com/carnager/dropwatch/archive/v0.1.9.tar.gz
+	sha256sums = 2ad8632dc0f928cfe7a7f61bc334994b87f653e93fdab7cc4dc1171579d72a39
 
 pkgname = dropwatch-music
