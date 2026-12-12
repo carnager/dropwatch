@@ -144,8 +144,18 @@ func (s *Store) UpsertArtist(a model.Artist) error {
 }
 
 // Artists returns all tracked artists with owned/missing counts over their
-// canonical albums/EPs, most-missing first.
-func (s *Store) Artists() ([]model.ArtistSummary, error) {
+// canonical releases matching missingTypes (defaulting to Album and EP),
+// most-missing first.
+func (s *Store) Artists(missingTypes ...string) ([]model.ArtistSummary, error) {
+	if len(missingTypes) == 0 {
+		missingTypes = model.DefaultMissingTypes
+	}
+	placeholders := make([]string, len(missingTypes))
+	args := make([]any, len(missingTypes))
+	for i, t := range missingTypes {
+		placeholders[i] = "?"
+		args[i] = strings.ToLower(t)
+	}
 	rows, err := s.db.Query(`
 		SELECT a.id, a.name, a.sort_name, a.disambiguation, a.country, a.discogs_id,
 			COUNT(rg.id),
@@ -153,10 +163,10 @@ func (s *Store) Artists() ([]model.ArtistSummary, error) {
 			COALESCE(SUM(CASE WHEN rg.state = '' THEN 1 ELSE 0 END), 0)
 		FROM artists a
 		LEFT JOIN release_groups rg ON rg.artist_id = a.id
-			AND ((LOWER(rg.primary_type) IN ('album', 'ep') AND rg.secondary_types = '')
+			AND ((LOWER(rg.primary_type) IN (`+strings.Join(placeholders, ",")+`) AND rg.secondary_types = '')
 			     OR rg.state = 'owned')
 		GROUP BY a.id
-		ORDER BY COALESCE(SUM(CASE WHEN rg.state = '' THEN 1 ELSE 0 END), 0) DESC, a.sort_name, a.name`)
+		ORDER BY COALESCE(SUM(CASE WHEN rg.state = '' THEN 1 ELSE 0 END), 0) DESC, a.sort_name, a.name`, args...)
 	if err != nil {
 		return nil, err
 	}

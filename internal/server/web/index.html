@@ -1499,8 +1499,14 @@
               <div class="progress" id="autoSyncError"></div>
             </div>
 
+            <div class="section-head"><h2>Missing releases</h2></div>
+            <div class="ledger ledger-pad">
+              <div class="field"><span>Types</span><div class="days" id="missingTypes"><button type="button" class="toggle on" data-t="Album">Albums</button><button type="button" class="toggle on" data-t="EP">EPs</button><button type="button" class="toggle" data-t="Single">Singles</button></div></div>
+            </div>
+
             <div class="savebar"><button type="submit" class="btn solid sm" id="saveSources" disabled>Save changes</button><span class="note-inline" id="sourcesMessage" role="status"></span></div>
           </form>
+          <p class="hint">Missing release types choose which studio releases count toward an artist's missing total and coverage. Live albums, compilations and other variants never count as missing, and anything you already own is always shown.</p>
           <p class="hint">Automatic syncs work like <em>Sync library</em> with <em>only new</em> checked: everything runs locally against your database and kept MusicBrainz dump.</p>
           <p class="hint">Subsonic covers Navidrome, gonic, Airsonic and friends. A sync reads every enabled source; an album owned in any of them counts as owned. Saved passwords are never shown: leave a field empty to keep one.</p>
         </section>
@@ -2116,6 +2122,7 @@ $("lookupForm").onsubmit = async (e) => {
 
 let currentArtist = null;
 let releases = [];
+let missingTypes = ["Album", "EP"];
 const relFilters = { missing: false, variants: false, ...loadPref("releaseFilters", {}) };
 
 document.querySelectorAll("#artistView .toggle[data-f]").forEach(p => {
@@ -2183,28 +2190,27 @@ function releaseRow(r) {
 function renderReleases() {
   const box = $("releases");
   box.replaceChildren();
-  const isCanonical = r => !(r.secondaryTypes || []).length &&
-    (r.primaryType === "Album" || r.primaryType === "EP");
   const isVariant = r => (r.secondaryTypes || []).length > 0;
+  const isTracked = r => !isVariant(r) && missingTypes.includes(r.primaryType);
   const shown = releases.filter(r => {
     if (r.state === "owned") return true;
     if (relFilters.missing && !r.missing) return false;
     if (isVariant(r)) return relFilters.variants;
-    return isCanonical(r);
+    return isTracked(r);
   });
   const sections = [
     ["Albums", shown.filter(r => r.primaryType === "Album" && !isVariant(r))],
     ["EPs", shown.filter(r => r.primaryType === "EP" && !isVariant(r))],
-    ["Live & compilations", shown.filter(r => isVariant(r) || !isCanonical(r))],
+    ["Singles", shown.filter(r => r.primaryType === "Single" && !isVariant(r))],
+    ["Live & compilations", shown.filter(r => isVariant(r) || !["Album", "EP", "Single"].includes(r.primaryType))],
   ];
 
-  const canonical = releases.filter(r =>
-    isCanonical(r) && (r.primaryType === "Album" || r.primaryType === "EP"));
+  const tracked = releases.filter(isTracked);
   const owned = releases.filter(r => r.state === "owned").length;
-  const canonicalOwned = canonical.filter(r => r.state === "owned").length;
-  const canonicalActive = canonical.filter(r => r.state !== "ignored").length;
-  const missing = canonical.filter(r => r.missing).length;
-  const pct = canonicalActive > 0 ? Math.round(100 * canonicalOwned / canonicalActive) : 100;
+  const trackedOwned = tracked.filter(r => r.state === "owned").length;
+  const trackedActive = tracked.filter(r => r.state !== "ignored").length;
+  const missing = tracked.filter(r => r.missing).length;
+  const pct = trackedActive > 0 ? Math.round(100 * trackedOwned / trackedActive) : 100;
 
   const counts = $("artistCounts");
   counts.replaceChildren(
@@ -2448,6 +2454,13 @@ async function initSyncControls() {
     if (currentView === "notifications") renderNotifications();
     if (currentView === "artist" && currentArtist) renderReleases();
   }
+  const prevMissing = missingTypes.join(",");
+  if (Array.isArray(c.missingTypes) && c.missingTypes.length) {
+    missingTypes = c.missingTypes;
+  }
+  if (prevMissing !== missingTypes.join(",") && currentView === "artist" && currentArtist) {
+    renderReleases();
+  }
   const providers = ["mpd", "subsonic", "melody"].filter(p => c[p]);
   const box = $("syncControls");
   box.replaceChildren();
@@ -2641,6 +2654,9 @@ function renderSettings(data) {
   $("autoSyncAgg").textContent = ran ? `last automatic sync ${shortTime(auto.lastRun)}` : "";
   $("autoSyncError").replaceChildren();
   if (ran && auto.lastError) $("autoSyncError").append(el("span", "err", "last automatic sync failed: " + auto.lastError));
+  const mTypes = (c.missing && c.missing.types && c.missing.types.length) ? c.missing.types : ["Album", "EP"];
+  missingTypes = mTypes;
+  document.querySelectorAll("#missingTypes .toggle").forEach(p => p.classList.toggle("on", mTypes.includes(p.dataset.t)));
   secretField($("discogsToken"), "discogs", c.discogs.tokenSet, "token");
   if (!ntfyDirty) renderNtfy(c.ntfy);
   if (!karmaDirty) renderKarma(c.karma);
@@ -2671,6 +2687,7 @@ function settingsUpdate() {
   }
   out.discogs = { token: secret("discogs", $("discogsToken")) };
   out.sync = { intervalHours: Number($("syncInterval").value) };
+  out.missing = { types: Array.from(document.querySelectorAll("#missingTypes .toggle.on"), p => p.dataset.t) };
   return out;
 }
 
@@ -2710,10 +2727,14 @@ document.querySelectorAll("#sourcesForm .srow").forEach(row => {
   if (test) test.onclick = () => testSource(row.dataset.source);
 });
 $("sourcesForm").oninput = markSourcesDirty;
+document.querySelectorAll("#missingTypes .toggle").forEach(p => {
+  p.onclick = () => { p.classList.toggle("on"); markSourcesDirty(); };
+});
 
 $("sourcesForm").onsubmit = async e => {
   e.preventDefault();
   $("saveSources").disabled = true;
+  const prevMissing = missingTypes.join(",");
   try {
     const data = await api("/api/settings", jsonBody("PUT", settingsUpdate()));
     sourcesDirty = false;
@@ -2721,6 +2742,12 @@ $("sourcesForm").onsubmit = async e => {
     document.querySelectorAll("#sourcesForm .fields").forEach(f => f.classList.add("hidden"));
     document.querySelectorAll("#sourcesForm .edit").forEach(b => { b.textContent = "Edit"; });
     $("sourcesMessage").textContent = "saved";
+    if (missingTypes.join(",") !== prevMissing) {
+      const hadArtists = allArtists !== null;
+      allArtists = null;
+      if (hadArtists) loadArtists();
+      if (currentArtist) renderReleases();
+    }
     initSyncControls();
   } catch (err) {
     $("saveSources").disabled = false;

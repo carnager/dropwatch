@@ -189,7 +189,7 @@ no credentials), so a page opened as a local file can read it with either token.
 | POST | `/api/dumps/check` | check for a new release-group dump |
 | PUT | `/api/dumps/releases` | `{"enabled": true, "intervalDays": 30}` |
 | POST | `/api/dumps/releases/check` | download release titles |
-| GET, PUT | `/api/settings` | sources, Discogs, ntfy and Karma; secrets are write-only |
+| GET, PUT | `/api/settings` | sources, Discogs, missing types, ntfy and Karma; secrets are write-only |
 | POST | `/api/ntfy/test` | send a test push |
 | POST | `/api/karma/test` | test the Karma connection |
 | GET | `/api/karma/wishes` | Karma's wishlist |

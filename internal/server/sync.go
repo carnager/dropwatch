@@ -397,9 +397,9 @@ func (s *Server) matchAlbums(mbid string, albums []syncAlbum, res *syncResult) e
 		res.Owned++
 	}
 
+	missingCfg := s.config().Missing
 	for _, g := range groups {
-		t := strings.ToLower(g.PrimaryType)
-		if g.Missing && (t == "album" || t == "ep") && len(g.SecondaryTypes) == 0 {
+		if g.Missing && missingCfg.Counts(g.PrimaryType, g.SecondaryTypes) {
 			res.Missing = append(res.Missing, g)
 		}
 	}

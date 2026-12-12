@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"dropwatch/internal/model"
@@ -49,7 +50,7 @@ func TestSettingsSurviveRestart(t *testing.T) {
 	put("/api/settings", `{"mpd":{"enabled":false,"address":"mpd.local","password":"mpdpw"},
 		"subsonic":{"enabled":true,"url":"https://nav.example","user":"rasi","password":"subpw"},
 		"melody":{"enabled":true,"address":"melody.local:6603","password":"melpw"},
-		"discogs":{"token":"dctoken"},"sync":{"intervalHours":6}}`)
+		"discogs":{"token":"dctoken"},"sync":{"intervalHours":6},"missing":{"types":["Album"]}}`)
 	put("/api/settings", `{"ntfy":{"enabled":true,"server":"https://ntfy.example","topic":"releases","token":"ntfytk",
 		"user":"","types":["Album","EP"],"linkUrl":"https://dw.example"}}`)
 	put("/api/settings", `{"karma":{"enabled":true,"url":"http://127.0.0.1:5030","webUrl":"https://karma.example","token":"karmatk",
@@ -60,7 +61,7 @@ func TestSettingsSurviveRestart(t *testing.T) {
 	// Saving the library tab again without touching passwords keeps them.
 	put("/api/settings", `{"mpd":{"enabled":false,"address":"mpd.local"},
 		"subsonic":{"enabled":true,"url":"https://nav.example","user":"rasi"},
-		"melody":{"enabled":true,"address":"melody.local:6603"},"discogs":{},"sync":{"intervalHours":6}}`)
+		"melody":{"enabled":true,"address":"melody.local:6603"},"discogs":{},"sync":{"intervalHours":6},"missing":{"types":["Album"]}}`)
 	put("/api/dumps/schedule", `{"enabled":true,"days":[0,4],"time":"04:30","timezone":"Europe/Berlin"}`)
 	put("/api/dumps/releases", `{"enabled":true,"intervalDays":14}`)
 	w.Close()
@@ -79,6 +80,9 @@ func TestSettingsSurviveRestart(t *testing.T) {
 	}
 	if cfg.MPD != want.MPD || cfg.Subsonic != want.Subsonic || cfg.Melody != want.Melody || cfg.Discogs != want.Discogs || cfg.Sync != want.Sync {
 		t.Fatalf("sources after restart:\n got %+v\nwant %+v", cfg, want)
+	}
+	if !slices.Equal(cfg.Missing.Types, []string{"Album"}) {
+		t.Fatalf("missing types after restart: %+v", cfg.Missing)
 	}
 	n := cfg.Ntfy
 	if !n.Enabled || n.Server != "https://ntfy.example" || n.Topic != "releases" || n.Token != "ntfytk" ||

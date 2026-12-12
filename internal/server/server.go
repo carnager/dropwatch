@@ -120,13 +120,14 @@ func (s *Server) Handler() http.Handler {
 			karmaURL = cfg.Karma.LinkURL()
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
-			"mpd":      cfg.MPD.Enabled,
-			"subsonic": cfg.Subsonic.Enabled,
-			"melody":   cfg.Melody.Enabled,
-			"discogs":  s.dc() != nil,
-			"karma":    cfg.Karma.Enabled,
-			"karmaUrl": karmaURL,
-			"version":  s.version,
+			"mpd":          cfg.MPD.Enabled,
+			"subsonic":     cfg.Subsonic.Enabled,
+			"melody":       cfg.Melody.Enabled,
+			"discogs":      s.dc() != nil,
+			"karma":        cfg.Karma.Enabled,
+			"karmaUrl":     karmaURL,
+			"missingTypes": cfg.Missing.EffectiveTypes(),
+			"version":      s.version,
 		})
 	})
 	mux.HandleFunc("GET /api/settings", s.handleGetSettings)
@@ -184,7 +185,7 @@ func (s *Server) handleSearchArtists(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleListArtists(w http.ResponseWriter, r *http.Request) {
-	artists, err := s.store.Artists()
+	artists, err := s.store.Artists(s.config().Missing.EffectiveTypes()...)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
@@ -199,7 +200,7 @@ func (s *Server) handleListArtists(w http.ResponseWriter, r *http.Request) {
 // served from SQLite when fresh; otherwise sources are re-queried and merged.
 // Query params:
 //
-//	types=album,ep     filter by primary type (default: album,ep)
+//	types=album,ep     filter by primary type (default: configured missing types)
 //	missing=only       return only unowned, unignored groups
 //	refresh=1          force a re-fetch from sources
 func (s *Server) handleArtistReleases(w http.ResponseWriter, r *http.Request) {
@@ -245,11 +246,12 @@ func (s *Server) handleArtistReleases(w http.ResponseWriter, r *http.Request) {
 	}
 
 	typesParam := r.URL.Query().Get("types")
-	if typesParam == "" {
-		typesParam = "album,ep"
-	}
 	var wantTypes []string
-	if typesParam != "all" {
+	if typesParam == "" {
+		for _, t := range s.config().Missing.EffectiveTypes() {
+			wantTypes = append(wantTypes, strings.ToLower(t))
+		}
+	} else if typesParam != "all" {
 		for _, t := range strings.Split(typesParam, ",") {
 			wantTypes = append(wantTypes, strings.ToLower(strings.TrimSpace(t)))
 		}

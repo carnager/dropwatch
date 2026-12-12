@@ -18,6 +18,41 @@ type Config struct {
 	Ntfy     NtfyConfig     `json:"ntfy"`
 	Karma    KarmaConfig    `json:"karma"`
 	Sync     SyncConfig     `json:"sync"`
+	Missing  MissingConfig  `json:"missing"`
+}
+
+// MissingTypes are the canonical primary release types that can count as missing.
+var MissingTypes = []string{"Album", "EP", "Single"}
+
+// DefaultMissingTypes is used when no missing release types have been saved yet.
+var DefaultMissingTypes = []string{"Album", "EP"}
+
+// MissingConfig controls which canonical release types count as missing.
+type MissingConfig struct {
+	Types []string `json:"types,omitempty"`
+}
+
+// EffectiveTypes returns the configured missing types, defaulting to Albums
+// and EPs when unset (including configs saved before this setting existed).
+func (m MissingConfig) EffectiveTypes() []string {
+	if len(m.Types) == 0 {
+		return slices.Clone(DefaultMissingTypes)
+	}
+	return m.Types
+}
+
+// Counts reports whether a release group with the given primary and secondary
+// types counts toward missing releases.
+func (m MissingConfig) Counts(primaryType string, secondaryTypes []string) bool {
+	if len(secondaryTypes) > 0 {
+		return false
+	}
+	for _, t := range m.EffectiveTypes() {
+		if strings.EqualFold(t, primaryType) {
+			return true
+		}
+	}
+	return false
 }
 
 // SyncConfig runs an "only new" library sync on an interval.
@@ -201,6 +236,14 @@ func (c Config) Validate() error {
 			return fmt.Errorf("unknown release type %q", t)
 		}
 	}
+	if c.Missing.Types != nil && len(c.Missing.Types) == 0 {
+		return fmt.Errorf("choose at least one release type to count as missing")
+	}
+	for _, t := range c.Missing.Types {
+		if !slices.Contains(MissingTypes, t) {
+			return fmt.Errorf("unknown release type %q", t)
+		}
+	}
 	return nil
 }
 
@@ -245,7 +288,8 @@ type PublicConfig struct {
 		AutoWish bool     `json:"autoWish"`
 		Types    []string `json:"types"`
 	} `json:"karma"`
-	Sync SyncConfig `json:"sync"`
+	Sync    SyncConfig    `json:"sync"`
+	Missing MissingConfig `json:"missing"`
 }
 
 func (c Config) Public() PublicConfig {
@@ -268,6 +312,7 @@ func (c Config) Public() PublicConfig {
 		p.Karma.Types = []string{}
 	}
 	p.Sync = c.Sync
+	p.Missing = MissingConfig{Types: slices.Clone(c.Missing.EffectiveTypes())}
 	return p
 }
 
@@ -313,7 +358,8 @@ type ConfigUpdate struct {
 		AutoWish bool     `json:"autoWish"`
 		Types    []string `json:"types"`
 	} `json:"karma"`
-	Sync *SyncConfig `json:"sync"`
+	Sync    *SyncConfig    `json:"sync"`
+	Missing *MissingConfig `json:"missing"`
 }
 
 // Apply merges the update into the stored config.
@@ -349,6 +395,15 @@ func (u ConfigUpdate) Apply(c Config) Config {
 	}
 	if u.Sync != nil {
 		c.Sync = *u.Sync
+	}
+	if u.Missing != nil {
+		types := make([]string, 0, len(u.Missing.Types))
+		for _, t := range u.Missing.Types {
+			if !slices.Contains(types, t) {
+				types = append(types, t)
+			}
+		}
+		c.Missing = MissingConfig{Types: types}
 	}
 	return c
 }

@@ -1,6 +1,9 @@
 package model
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func TestNormalizeTitle(t *testing.T) {
 	cases := map[string]string{
@@ -77,5 +80,56 @@ func TestNamedAs(t *testing.T) {
 		if got := c.a.NamedAs(c.name); got != c.want {
 			t.Errorf("%s NamedAs(%q) = %v", c.a.Name, c.name, got)
 		}
+	}
+}
+
+func TestMissingConfig(t *testing.T) {
+	var def Config
+	if got := def.Missing.EffectiveTypes(); !slices.Equal(got, []string{"Album", "EP"}) {
+		t.Fatalf("default EffectiveTypes = %v", got)
+	}
+	if err := def.Validate(); err != nil {
+		t.Fatalf("default config Validate: %v", err)
+	}
+	if got := def.Public().Missing.Types; !slices.Equal(got, []string{"Album", "EP"}) {
+		t.Fatalf("default Public missing types = %v", got)
+	}
+	if !def.Missing.Counts("Album", nil) || !def.Missing.Counts("EP", nil) || def.Missing.Counts("Single", nil) || def.Missing.Counts("Album", []string{"Live"}) {
+		t.Fatal("default Missing.Counts mismatch")
+	}
+
+	// Updating another section keeps unset Missing valid and unchanged.
+	other := ConfigUpdate{Sync: &SyncConfig{IntervalHours: 6}}.Apply(def)
+	if err := other.Validate(); err != nil {
+		t.Fatalf("Validate after unrelated update: %v", err)
+	}
+
+	// Explicit empty list is rejected.
+	empty := ConfigUpdate{Missing: &MissingConfig{Types: []string{}}}.Apply(def)
+	if err := empty.Validate(); err == nil {
+		t.Fatal("expected error for empty missing types")
+	}
+
+	// Unknown type is rejected.
+	bad := ConfigUpdate{Missing: &MissingConfig{Types: []string{"Album", "Upcoming"}}}.Apply(def)
+	if err := bad.Validate(); err == nil {
+		t.Fatal("expected error for unknown missing type")
+	}
+
+	// Deduplicates and respects selected types.
+	albumsOnly := ConfigUpdate{Missing: &MissingConfig{Types: []string{"Album", "Album"}}}.Apply(def)
+	if err := albumsOnly.Validate(); err != nil {
+		t.Fatalf("Validate albumsOnly: %v", err)
+	}
+	if !slices.Equal(albumsOnly.Missing.Types, []string{"Album"}) {
+		t.Fatalf("albumsOnly types = %v", albumsOnly.Missing.Types)
+	}
+	if !albumsOnly.Missing.Counts("Album", nil) || albumsOnly.Missing.Counts("EP", nil) || albumsOnly.Missing.Counts("Single", nil) {
+		t.Fatal("albumsOnly Missing.Counts mismatch")
+	}
+
+	withSingles := ConfigUpdate{Missing: &MissingConfig{Types: []string{"Album", "EP", "Single"}}}.Apply(def)
+	if !withSingles.Missing.Counts("Single", nil) || withSingles.Missing.Counts("Single", []string{"Remix"}) {
+		t.Fatal("withSingles Missing.Counts mismatch")
 	}
 }
