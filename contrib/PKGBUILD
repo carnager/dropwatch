@@ -12,7 +12,7 @@ makedepends=('go>=2:1.27')
 conflicts=('dropwatch')
 backup=('etc/dropwatch.env')
 source=("dropwatch-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz")
-sha256sums=('c3e6531b6594a235a4ee659eed808e7c95c495ac69801b7da202b94c34226559')
+sha256sums=('5f18d94ac2590465bb8d1cec58e4552d6c0c3cb5df174e53c38a122d8382f991')
 
 prepare() {
   cd "dropwatch-$pkgver"
